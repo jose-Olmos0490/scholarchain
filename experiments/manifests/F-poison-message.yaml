@@ -14,6 +14,8 @@ approval:
   status: PENDING_HUMAN_APPROVAL
   approved_by: null
   approved_on: null
+# OPTIONAL (Phase 16c): nothing else depends on F.
+optional: true
 # BLOCKED: F needs its own staged run, from a rag-engineer stage-only mode that is not built yet.
 blocked: true
 region: us-east-2
@@ -49,19 +51,19 @@ resource_bounds:
       max_tasks: 3
       cpu_units: 1024
       memory_mib: 2048
-      source: infra/terraform/environments/dev/variables.tf:210-216
+      source: infra/terraform/environments/dev/variables.tf:226-265
     graph-evidence-api:
       min_tasks: 1
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:217-223
+      source: infra/terraform/environments/dev/variables.tf:226-265
     embedding-worker:
       min_tasks: 0
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:224-230
+      source: infra/terraform/environments/dev/variables.tf:226-265
     caveat: repository defaults; the git-ignored terraform.tfvars may override them and was not read
   worker_autoscaling:
     policy_type: StepScaling
@@ -82,7 +84,7 @@ resource_bounds:
       target_tasks: 0
       cooldown_seconds: 300
     state: read from the repository source; whether it is deployed to the environment is not verified
-    source: infra/terraform/environments/dev/variables.tf:328-331; infra/terraform/modules/compute/main.tf:352-471;
+    source: infra/terraform/environments/dev/variables.tf:491-494; infra/terraform/modules/compute/main.tf:359-480;
       infra/terraform/modules/compute/variables.tf:98-102
   queue:
     visibility_timeout_seconds: 1800
@@ -103,15 +105,17 @@ cost_estimate_usd:
     price_source: from memory, unverified
     expected_full_passes: 2
     expected_usd: 0.01
-    put_failure_full_passes: 2
-    put_failure_usd: 0.01
+    put_failure_full_passes: 10
+    put_failure_usd: 0.05
     redelivery_ceiling_full_passes: 10
     redelivery_ceiling_usd: 0.05
-  put_failure_total_usd: 0.06
+  put_failure_total_usd: 0.1
   cap_covers_put_failure: true
-  note: 'item and token counts are assumptions: no staged ingestion manifest is recorded. The 2 identical valid
-    messages embed every item at most once each; the poison messages cause no embedding call. The cap is declared
-    only: no code enforces it'
+  note: 'item and token counts are assumptions: no staged ingestion manifest is recorded. The 2 identical valid messages
+    embed every item at most once each when writes succeed; the poison messages cause no embedding call. Since commit
+    f31888c an embed or put failure keeps a valid message for redelivery up to maxReceiveCount 5, then the DLQ (10 passes
+    at worst; the DLQ then grows past 12 and the run stops with UNEXPECTED_DEAD_LETTERS). Titan figures; the 16b default
+    provider is Voyage. The cap is declared only: no code enforces it'
 cost_cap_usd: 1.0
 stop_conditions:
 - 'precondition: work queue empty and worker desired/running/pending all 0, else nothing is sent'
@@ -133,6 +137,8 @@ preconditions:
 - 'the staged run of F has items that are not yet in the vector index: an already indexed run is skipped as unchanged,
   writes nothing and reports FAILED'
 - 'the deployed embedding worker includes storage fix 55b0d3b (docs/agent-runs/phase-15/repair-01.md:25)'
+- 'the deployed embedding worker includes the redelivery change of commit f31888c (phase 16b): an embed or put failure
+  keeps the message for redelivery, and the 5th receive dead-letters it'
 - 'the human provides SC_EMBEDDING_RUN_ID and SC_EMBEDDING_SNAPSHOT of the staged ingestion manifest of F'
 queue:
   worker_service: embedding-worker

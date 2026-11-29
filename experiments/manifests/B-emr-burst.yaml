@@ -16,6 +16,9 @@ approval:
   status: PENDING_HUMAN_APPROVAL
   approved_by: null
   approved_on: null
+# Phase 16c human decision: Experiment B is SKIPPED. Nothing here is approved.
+skipped: true
+skipped_reason: human decision in the Phase 16c work order
 blocked: true
 blocked_reason: the pipeline runner cannot select a larger input or partition count
 region: us-east-2

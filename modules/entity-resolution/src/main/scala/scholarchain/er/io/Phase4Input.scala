@@ -86,9 +86,11 @@ object Phase4Input:
     val raw = Files.newInputStream(path)
     if path.getFileName.toString.endsWith(".gz") then new GZIPInputStream(raw) else raw
 
-  def lines(path: Path): Vector[String] =
+  /** Calls `f` on every non-blank line of `path`, one line in memory at a time. */
+  def foreachLine(path: Path)(f: String => Unit): Unit =
     Using.resource(new BufferedReader(new InputStreamReader(open(path), StandardCharsets.UTF_8))) {
-      r => Iterator.continually(r.readLine()).takeWhile(_ != null).filter(_.trim.nonEmpty).toVector
+      r =>
+        Iterator.continually(r.readLine()).takeWhile(_ != null).filter(_.trim.nonEmpty).foreach(f)
     }
 
   /** `sha256:<hex>` of the file bytes. */
@@ -100,21 +102,30 @@ object Phase4Input:
     }
     "sha256:" + md.digest().map(b => f"${b & 0xff}%02x").mkString
 
+  /** Calls `f` with every row of `table` that decodes, and its line; counts the others. */
+  private def foreachRow[A: ReadWriter: RecordContract](
+      files: Vector[TableFile],
+      table: String,
+      invalid: scala.collection.mutable.Map[String, Int]
+  )(f: (A, String) => Unit): Unit =
+    files.filter(_.table == table).foreach { file =>
+      foreachLine(file.path) { line =>
+        WireCodec.decode[A](line) match
+          case Right(a) => f(a, line)
+          case Left(_) =>
+            val k = s"${file.dataset}/$table"
+            invalid.update(k, invalid.getOrElse(k, 0) + 1)
+      }
+    }
+
   private def decodeAll[A: ReadWriter: RecordContract](
       files: Vector[TableFile],
       table: String,
       invalid: scala.collection.mutable.Map[String, Int]
   ): Vector[A] =
-    files.filter(_.table == table).flatMap { f =>
-      lines(f.path).flatMap { line =>
-        WireCodec.decode[A](line) match
-          case Right(a) => Some(a)
-          case Left(_) =>
-            val k = s"${f.dataset}/$table"
-            invalid.update(k, invalid.getOrElse(k, 0) + 1)
-            None
-      }
-    }
+    val rows = Vector.newBuilder[A]
+    foreachRow[A](files, table, invalid)((a, _) => rows += a)
+    rows.result()
 
   /** Reads and validates every table. Fails closed (finding F12): any row that does not decode
     * under its core contract stops the load with a `Left` naming the table and the row count.
@@ -124,25 +135,37 @@ object Phase4Input:
     */
   def load(root: Path, runIdHex: Option[String]): Either[String, Phase4Data] =
     discover(root, runIdHex).flatMap { files =>
-      val invalid = scala.collection.mutable.Map.empty[String, Int]
-      def nodes(table: String) = decodeAll[GraphNode](files, table, invalid)
-      val data = Phase4Data(
-        works = decodeAll[WorkRecord](files, "work", invalid),
-        workNodes = nodes("work_node"),
-        mentionNodes = nodes("mention_node"),
-        researcherNodes = nodes("researcher_node"),
-        venues = decodeAll[Venue](files, "venue", invalid),
-        institutions = decodeAll[Institution](files, "institution", invalid),
-        candidates = decodeAll[MatchCandidate](files, "match_candidate", invalid),
-        exactOutcomes =
-          decodeAll[ExactIdentifierOutcome](files, "exact_identifier_outcome", invalid),
-        files = files,
-        invalidRows = invalid.toMap
-      )
-      if invalid.isEmpty then Right(data)
-      else
-        Left(
-          "Phase 4 input has rows that fail their core contract (run refused, nothing decided): " +
-            invalid.toVector.sorted.map((k, v) => s"$k=$v").mkString(", ")
-        )
+      val candidates = Vector.newBuilder[MatchCandidate]
+      stream(files)(_ => (c, _) => candidates += c).map(_.copy(candidates = candidates.result()))
     }
+
+  /** [[load]] without holding the match candidates: every other table is read first and given to
+    * `sink`, then each candidate row (with its line) goes to the function `sink` returned. The
+    * returned data has no candidates. The same fail-closed rule applies; on a `Left` the caller
+    * discards whatever the sink received.
+    */
+  def stream(files: Vector[TableFile])(
+      sink: Phase4Data => (MatchCandidate, String) => Unit
+  ): Either[String, Phase4Data] =
+    val invalid = scala.collection.mutable.Map.empty[String, Int]
+    def nodes(table: String) = decodeAll[GraphNode](files, table, invalid)
+    val data = Phase4Data(
+      works = decodeAll[WorkRecord](files, "work", invalid),
+      workNodes = nodes("work_node"),
+      mentionNodes = nodes("mention_node"),
+      researcherNodes = nodes("researcher_node"),
+      venues = decodeAll[Venue](files, "venue", invalid),
+      institutions = decodeAll[Institution](files, "institution", invalid),
+      candidates = Vector.empty,
+      exactOutcomes = decodeAll[ExactIdentifierOutcome](files, "exact_identifier_outcome", invalid),
+      files = files,
+      invalidRows = Map.empty
+    )
+    val onCandidate = sink(data)
+    foreachRow[MatchCandidate](files, "match_candidate", invalid)(onCandidate)
+    if invalid.isEmpty then Right(data)
+    else
+      Left(
+        "Phase 4 input has rows that fail their core contract (run refused, nothing decided): " +
+          invalid.toVector.sorted.map((k, v) => s"$k=$v").mkString(", ")
+      )

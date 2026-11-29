@@ -300,6 +300,16 @@ locals {
     )
   }
 
+  # With Voyage, one put batch of the worker is one Voyage request: a failed request then
+  # discards (and, on redelivery, pays again for) at most one request's worth of items. The
+  # value is the SAME variable as SCHOLARCHAIN_VOYAGE_BATCH_SIZE (1..128, inside the 1..500
+  # put limit). With Bedrock the variable is not set and the code default (500) applies.
+  worker_put_batch_env = {
+    for k, v in {
+      SCHOLARCHAIN_STORAGE_PUT_VECTORS_BATCH_SIZE = tostring(var.voyage_settings.batch_size)
+    } : k => v if var.embedding_provider == "voyage"
+  }
+
   # Values the operator has not set are left out, so the application reports the missing
   # key by name instead of failing on an empty string. Built from variables only, so the
   # key set is known at plan time.
@@ -321,7 +331,7 @@ locals {
 
     "graph-evidence-api" = merge(local.common_env, local.api_env)
 
-    "embedding-worker" = merge(local.common_env, local.embedding_env["embedding-worker"], {
+    "embedding-worker" = merge(local.common_env, local.embedding_env["embedding-worker"], local.worker_put_batch_env, {
       SCHOLARCHAIN_SVC_EMBEDDING_QUEUE_URL = module.messaging.embedding_queue_url
       SCHOLARCHAIN_SVC_EMBEDDING_DLQ_URL   = module.messaging.embedding_dlq_url
 
@@ -392,6 +402,7 @@ module "emr" {
   enabled                   = var.enable_emr
   name_prefix               = local.name_prefix
   release_label             = var.emr_release_label
+  applications              = var.emr_applications
   subnet_id                 = module.network.app_subnet_ids[0]
   master_security_group_id  = module.network.emr_master_security_group_id
   core_security_group_id    = module.network.emr_core_security_group_id
@@ -433,6 +444,8 @@ module "pipeline" {
   role_arn      = module.iam.sfn_role_arn
   cluster_id    = module.emr.cluster_id
   log_group_arn = module.logging.log_group_arns["pipeline"]
+
+  step_timeout_seconds = var.emr_step_timeout_seconds
 }
 
 module "observability" {

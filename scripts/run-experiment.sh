@@ -23,6 +23,10 @@
 #              Optional integer keys (recorded; the Terraform-set bounds still apply):
 #                emr_max_nodes, ecs_max_tasks, sqs_max_workers
 #   args:      optional list of strings passed to the load-test file (never to a shell)
+#   stages:    optional, runner "pipeline" only: "hadoop", "spark" or "hadoop,spark" (the
+#              default), passed as --stages to the pipeline runner and recorded in the
+#              experiment record. A single stage is refused while that runner has no cloud
+#              stage selection.
 #   metrics:   optional list of {namespace, metric, dimensions} CloudWatch locations, and/or
 #              {s3_prefix} output locations; recorded verbatim for scripts/archive-evidence.sh
 #
@@ -125,12 +129,17 @@ for k in ("emr_max_nodes", "ecs_max_tasks", "sqs_max_workers"):
 args = doc.get("args", [])
 if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
     sys.exit("args must be a list of strings")
+stages = doc.get("stages")
+if stages is not None and (runner != "pipeline" or stages not in ("hadoop", "spark", "hadoop,spark")):
+    sys.exit("stages is for runner pipeline only and must be hadoop, spark or hadoop,spark")
+if runner == "pipeline" and stages is None:
+    stages = "hadoop,spark"
 target = doc.get("target", "")
 if runner == "load-test":
     if not isinstance(target, str) or not target or target.startswith("/") or ".." in target.split("/"):
         sys.exit("target must be a relative path under load-tests/ without '..'")
 print(json.dumps({"name": name, "runner": runner, "duration": dur, "args": args, "target": target,
-                  "limits": limits, "metrics": doc.get("metrics", [])}))
+                  "limits": limits, "metrics": doc.get("metrics", []), "stages": stages}))
 PY
 )" || die "invalid manifest ${MANIFEST#"$SC_REPO_ROOT"/}"
 
@@ -188,6 +197,14 @@ case "$RUNNER" in
   pipeline)
     CMD=("$SC_REPO_ROOT/scripts/run-bounded-pipeline.sh" --env "$ENV_NAME" --region "$SC_REGION" --wait-timeout "$INNER_WAIT")
     [[ -z "$SC_PROFILE" ]] || CMD+=(--profile "$SC_PROFILE")
+    STAGES="$(jget stages)"
+    if [[ "$STAGES" != "hadoop,spark" ]]; then
+      # A runner without cloud stage selection ignores --stages and would run both steps.
+      grep -qF -- '--env dev [--stages' "${CMD[0]}" ||
+        die "the pipeline runner has no cloud stage selection; refusing stages=$STAGES"
+      CMD+=(--stages "$STAGES")
+    fi
+    info "pipeline stages: $STAGES"
     ;;
   load-test)
     LT_ROOT="$(realpath -e "$SC_REPO_ROOT/load-tests" 2>/dev/null)" || die "no load-tests/ directory in the repository"
@@ -231,6 +248,7 @@ record = {
     "runnerExitCode": int(rc), "timedOut": int(rc) in (124, 137),
     "innerWaitTimeoutSeconds": int(inner) if p["runner"] == "pipeline" else None,
     "resourceLimits": p["limits"], "rawResultDirectory": out_dir, "metricLocations": p["metrics"],
+    "stages": p["stages"].split(",") if p["stages"] else None,
 }
 with open(out, "w") as fh:
     json.dump(record, fh, indent=2)

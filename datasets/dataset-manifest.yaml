@@ -14,6 +14,11 @@
 #     datasets/scripts/validate-manifest.sh.
 #   - Sample caps: <= 50 records and <= 200,000 bytes per file ("200 KB" =
 #     200,000 bytes, human decision 2026-11-19, review finding 3).
+#   - datasets.<name>.snapshot describes the full-corpus source.
+#     datasets.<name>.real_data_run_snapshots lists what the Phase 16c
+#     real-data run stages: each "snapshot" is the raw-zone snapshot=<label>
+#     segment. The two differ for openalex, orcid and crossref. Run records
+#     must take the run labels from the latter.
 
 manifest_schema_version: 1
 owner: dataset-engineer
@@ -85,8 +90,16 @@ datasets:
       observed:
         remote_bytes: 1116142729
         method: "HTTP HEAD Content-Length of download_url"
-        local_bytes: null
+        local_bytes: 1116142729
+        local_method: "stat of the full download (download.sh --full, 2026-11-28T05:08:15Z to 05:11:58Z)"
       record_count: null
+    real_data_run_snapshots: # raw-zone snapshot=<label> segments of the Phase 16c real-data run
+      - snapshot: "2026-11-01"
+        content: "full release (all records; the subset rule and cap are applied by the run)"
+        label_basis: "release date in the file name and release DOI"
+        files:
+          - {name: "dblp-2026-11-01.xml.gz", sha256: "0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18"}
+          - {name: "dblp-2023-06-28.dtd", sha256: "03ec35cb34a4227572a0e89da407b06b6e44a6cc23e19cabc3b49b702a5f897d"}
     s3_raw_prefix: "s3://${RAW_BUCKET}/dblp/snapshot=2026-11-01/"
     integrity:
       policy: >-
@@ -98,7 +111,7 @@ datasets:
       publisher_checksum:
         algorithm: md5
         value: "18ad5db59592406ec74289975c4b44cb"
-      sha256: null
+      sha256: "0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18"
       http_etag_observed: "\"4286fc89-65f5b814192e5\""
       dtd_md5: "96e4283e71886dec2173718957293648"
     schema_version:
@@ -114,11 +127,10 @@ datasets:
         a non-integer <year> are excluded. Partial-year 2026 is excluded (see
         limitations). No other filter is applied by the subset rule. The
         functional run is then bounded by a max-works cap of 100,000: it
-        processes at most 100,000 of the works that pass the rule. The
-        deterministic selection rule that decides which works are kept when
-        the subset exceeds the cap is NOT yet defined; it belongs to
-        hadoop-engineer (Phase 4) and is listed in
-        subset_parameters.open_questions. The values are read from
+        processes at most 100,000 of the works that pass the rule. Which
+        works are kept when more pass is defined by
+        subset_parameters.cap_selection (hadoop WorkCapJob). The values are
+        read from
         configuration at run time (subset_parameters.configuration), are not
         hardcoded in dataset scripts, and are recorded in the run manifest.
         The Hadoop extract counters are the evidence of how many works passed
@@ -135,6 +147,45 @@ datasets:
         end_year: 2025
         constraint: "start_year <= end_year; end_year < year of snapshot.date (partial year excluded)"
       max_works: 100000    # cap that bounds the functional run; positive integer
+      max_works_fallback: 30000 # human decision, Phase 16c; applied only by setting DBLP_SUBSET_MAX_WORKS
+      cap_selection:
+        implemented_by: "modules/hadoop: DblpExtractJob (J01), PipelineDriver (bucket limit), WorkCapJob (J01C); described in modules/hadoop/JOBS.md"
+        recorded_from: "source code read on 2026-11-27 (phase base commit 5977cd7)"
+        unit: >-
+          Distinct work IDs of the records that pass the subset rule. The work
+          ID is built from the dblp record key (StableIds.workId, namespace
+          dblp), so records sharing a key count once.
+        ordering: >-
+          Each work falls in one of 65,536 buckets: the value of the first four
+          hex digits of its work-ID digest. If the distinct works number at
+          most max_works, all are kept. Otherwise whole buckets are kept in
+          ascending order, bucket 0 first, while the running total stays <=
+          max_works; J01C drops every work at or above the first bucket that
+          does not fit.
+        tie_breaking: >-
+          None is needed: works in the same bucket are all kept or all dropped.
+          The kept count can therefore be below max_works (by less than the
+          size of the first excluded bucket) and is never above it.
+        determinism: >-
+          The kept set depends only on the set of work IDs and max_works, not
+          on input order, split layout or reducer count. It is a hash-ordered
+          selection: not by year, venue, citation or enrichment linkage.
+        run_evidence: >-
+          The run manifest records datasets.dblpSubset.maxWorks and the code
+          version, not the bucket limit. The driver log records the distinct
+          subset works, the bucket limit and the kept count (SUMMARY fields
+          dblpSubsetWorks, capBucketLimit, dblpWorksKeptAfterCap).
+      real_data_run:
+        decided_by: "human architect, Phase 16c work order, 'Human decisions (binding)'"
+        recorded_on: "2026-11-27"
+        input: >-
+          The full dblp.xml.gz release of the pinned snapshot, downloaded by
+          the human with download.sh --full into ~/sc-raw/dblp.
+        record_types: [article, inproceedings]
+        years: "2000-2025, inclusive"
+        max_works: 100000
+        max_works_fallback: 30000
+        selection: "subset_parameters.cap_selection"
       analysis_windows:    # default analysis windows: inclusive, sorted, non-overlapping, inside year_window
         - {start_year: 2000, end_year: 2005}
         - {start_year: 2006, end_year: 2010}
@@ -176,16 +227,16 @@ datasets:
           the Hadoop extract stage). This manifest mirrors the approved values
           for review; if they change, dev.conf and this block must change
           together.
-      open_questions:
+      open_questions: []
+      resolved_questions:
         - id: dblp-max-works-selection
-          owner: hadoop-engineer
-          phase: 4
-          question: >-
-            Which works are kept when the works passing the subset rule exceed
-            max_works? The deterministic selection rule (ordering and
-            tie-breaking) is not defined. It must be deterministic for a fixed
-            snapshot and configuration, and recorded in the run manifest.
-            dataset-engineer has not chosen one.
+          resolved_by: "human architect, Phase 16c work order"
+          recorded_on: "2026-11-27"
+          resolution: >-
+            Full dblp.xml.gz snapshot as input, bounded by the existing
+            deterministic WorkCapJob cap: DBLP_SUBSET_MAX_WORKS = 100000
+            (fallback 30000), record types article and inproceedings, years
+            2000-2025. Selection rule: subset_parameters.cap_selection.
     linkage_fields:
       - dblp_key
       - doi                  # from <ee> links of the form https://doi.org/...
@@ -213,7 +264,8 @@ datasets:
       - "Records can be adjacent on one line (</incollection><incollection ...>); parsers must not assume one record per line."
       - "DOIs exist only where dblp recorded an https://doi.org/ <ee> link."
       - "Partial-year 2026 is excluded (human decision, 2026-11-20). The 2026-11-01 snapshot contains records with <year>2026</year> (the committed excerpt has 4: inproceedings conf/dac/GuoXJLHYZZS26 and data records data/13/WangB26a, data/13/VasilevaWRDJL26, data/13/Xu26); the functional-run rule drops them because end_year is 2025. Collaboration in 2026 is therefore absent from every graph and metric built on this subset."
-      - "The max-works cap (100,000) bounds the functional run, so the run can process only part of the works that pass the subset rule. Which works are kept is not yet defined (subset_parameters.open_questions, owner hadoop-engineer). Until it is, no completeness claim about the 2000-2025 article and inproceedings population can be made from a capped run."
+      - "The max-works cap (100,000; fallback 30,000) bounds the functional run, so the run can process only part of the works that pass the subset rule. The kept works are a hash-ordered selection (subset_parameters.cap_selection). No completeness claim about the 2000-2025 article and inproceedings population can be made from a capped run: a researcher's publications, coauthor edges, paths, components and communities are partial, and counts are counts within the kept works only."
+      - "A run with max_works 30,000 and a run with 100,000 are different inputs to every downstream stage; report which cap a result came from."
       - "The committed excerpt has no journals/ article records and no www (person/homepage) records, because the first 16 MiB of the dump do not reach those key prefixes. Per-record XML (https://dblp.org/rec/<key>.xml, https://dblp.org/pid/<pid>.xml) could not be used to add them: on 2026-11-20T02:31:57Z one request to https://dblp.org/rec/journals/cacm/DeanG08.xml returned HTTP 202 with an HTML bot-challenge page (title 'Making sure you're not a bot!'), not XML. It was not retried and the challenge was not bypassed; the pid endpoint was not attempted because the challenge applies to the dblp.org host."
     validation_commands:
       - "gzip -t dblp-2026-11-01.xml.gz"
@@ -267,16 +319,12 @@ datasets:
       snapshot.date: {status: VERIFIED, evidence: "release DOI 10.4230/dblp.xml.2026-11-01 and file name dblp-2026-11-01.xml.gz"}
       size.expected: {status: VERIFIED, evidence: "artifact page 'Filesize: 1.03 GB'"}
       size.observed.remote_bytes: {status: VERIFIED, evidence: "HTTP HEAD Content-Length: 1116142729"}
-      size.observed.local_bytes:
-        status: UNVERIFIED
-        note: "Official URL to check: https://drops.dagstuhl.de/entities/artifact/10.4230/dblp.xml.2026-11-01 (Filesize; download_url Content-Length 1116142729). The full release was not downloaded in Phase 03 (bounded sampling only). A human-approved full download must record the local byte count."
+      size.observed.local_bytes: {status: VERIFIED, evidence: "2026-11-28: stat of dblp-2026-11-01.xml.gz from the human's full download = 1116142729 bytes, equal to remote_bytes; gzip -t passed"}
       size.record_count:
         status: UNVERIFIED
         note: "Official URL to check: https://drops.dagstuhl.de/entities/artifact/10.4230/dblp.xml.2026-11-01 (no per-release record count is published there). Record it from the first full Hadoop extract run."
       integrity.publisher_checksum: {status: VERIFIED, evidence: "checksum_url content and artifact page MD5 Sum agree"}
-      integrity.sha256:
-        status: UNVERIFIED
-        note: "Official URL to check: https://drops.dagstuhl.de/storage/artifacts/dblp/xml/2026/dblp-2026-11-01.xml.gz.md5 (dblp publishes MD5 only). SHA-256 must be computed after a full download (download.sh --full writes <file>.sha256) and copied here by a human-reviewed manifest update."
+      integrity.sha256: {status: VERIFIED, evidence: "2026-11-28: sha256sum of the full download equals the .sha256 sidecar and the download log; md5sum of the same file equals the publisher MD5. dblp publishes no SHA-256; this value was computed locally"}
       integrity.dtd_md5: {status: VERIFIED, evidence: "artifact page MD5 Sum for dblp-2023-06-28.dtd; download.sh compares it with the fetched file"}
 
   # -------------------------------------------------------------- OpenAlex
@@ -307,7 +355,11 @@ datasets:
       notes: "Bucket README states 'License: LICENSE.txt (CC0)'; LICENSE.txt is the CC0 1.0 Universal legal code."
     snapshot:
       date: "2026-10-14"
-      label: "OpenAlex public snapshot RELEASE 2026-10-14 (quarterly)"
+      label: >-
+        OpenAlex public snapshot RELEASE 2026-10-14 (quarterly). Phase 16c
+        real-data run staged committed samples only, not the full release:
+        snapshot=2026-10-14 (30 works and 21 authors excerpted from it) and
+        snapshot=2026-11-20 (10 works from the live API).
       artifact_last_modified: "2026-10-14T18:27:44Z (data/jsonl/manifest.json)"
     retrieval:
       script: "datasets/scripts/download.sh"
@@ -362,6 +414,18 @@ datasets:
         local_bytes: null
       snapshot_manifest_bytes: 671964
       snapshot_manifest_sha256: "2b3d611b3ec93912b7b655ee139310936048a689c0f3508052a73af03a6c453f"
+    real_data_run_snapshots: # raw-zone snapshot=<label> segments of the Phase 16c real-data run
+      - snapshot: "2026-10-14"
+        content: "committed excerpts of the pinned snapshot: 30 works, 21 authors"
+        label_basis: "snapshot release date (manifest.json date), also in both file names; excerpted 2026-11-20"
+        files:
+          - {name: "openalex-works-snapshot-2026-10-14-excerpt.jsonl", sha256: "59935f5ba2b34620a2c31090f0102c414758143c54c3dc84c8db019deccf2db8"}
+          - {name: "openalex-authors-snapshot-2026-10-14-excerpt.jsonl", sha256: "fbafa1af8db022dcf0336c39c0ba48df2e1eafc07c86f8382672f5af5a97d696"}
+      - snapshot: "2026-11-20"
+        content: "committed live API sample: 10 works; not part of the 2026-10-14 release"
+        label_basis: "UTC date of samples[].retrieved_at 2026-11-20T02:06:32Z"
+        files:
+          - {name: "openalex-works-api-linked.jsonl", sha256: "3121da4dfcc7f667d2a9923ac4593779339ab62b17bfa969fc1acd04c34280b8"}
     s3_raw_prefix: "s3://${RAW_BUCKET}/openalex/snapshot=2026-10-14/"
     integrity:
       policy: >-
@@ -386,6 +450,9 @@ datasets:
         Join performed by the Hadoop normalizer stage; the DOI list is the
         Hadoop DBLP output for the same run.
       sample: "See samples[].subset_rule."
+      real_data_run: >-
+        Phase 16c human decision: enrichment is only the committed samples
+        (samples[] below), not the functional_run selection above.
     linkage_fields:
       - doi
       - openalex_work_id
@@ -417,6 +484,7 @@ datasets:
       - "API default view excludes 'xpac' works; the snapshot includes them (is_xpac). Filter consistently."
       - "The public bucket keeps only the latest release; earlier partitions disappear when a new release lands."
       - "Abstracts are only available as abstract_inverted_index and are not used for linking. Committed samples do not contain them (sample_policy)."
+      - "Phase 16c real-data run (human decision): enrichment uses only the committed samples: 30 snapshot works, 10 API works and 21 authors (the authors are sparse profiles, see samples[]). The 30 snapshot works share no DOI with the DBLP excerpt. Of the 10 API works, 4 have a primary DOI of a DBLP excerpt record that passes the subset rule (measured 2026-11-27). Linkage to the capped DBLP works is unmeasured, can be zero because the cap ignores linkage, and says nothing about OpenAlex coverage or match quality at scale."
     validation_commands:
       - "sha256sum manifest.json   # expect 2b3d611b3ec93912b7b655ee139310936048a689c0f3508052a73af03a6c453f"
       - "gzip -t <partition>.gz"
@@ -551,7 +619,11 @@ datasets:
         public.
     snapshot:
       date: "2026-10-13"
-      label: "ORCID Public Data File 2026 (public data as of October 13, 2026; published 2026-10-22)"
+      label: >-
+        ORCID Public Data File 2026 (public data as of October 13, 2026;
+        published 2026-10-22). NOT used by the Phase 16c real-data run, which
+        staged snapshot=2026-11-20: the committed Public API sample of 1
+        record.
       artifact_last_modified: "2026-10-27T19:39:02Z (figshare modified_date)"
     retrieval:
       script: "datasets/scripts/download.sh"
@@ -575,6 +647,12 @@ datasets:
         remote_bytes: 290958772512
         method: "HTTP GET Range bytes=0-0 on each ndownloader URL; Content-Range totals equal the figshare sizes for all 12 files"
         local_bytes: null
+    real_data_run_snapshots: # raw-zone snapshot=<label> segments of the Phase 16c real-data run
+      - snapshot: "2026-11-20"
+        content: "committed Public API sample: 1 record; not the 2026-10-13 Public Data File"
+        label_basis: "UTC date of samples[].retrieved_at 2026-11-20T02:07:36Z (the file itself carries no date)"
+        files:
+          - {name: "orcid-0000-0002-1825-0097-record.xml", sha256: "d2816257d6788c06d37948ae0fa529ce093f9b022b387889da1d2f5203dbef1f"}
     s3_raw_prefix: "s3://${RAW_BUCKET}/orcid/snapshot=2026-10-13/"
     integrity:
       policy: >-
@@ -594,6 +672,9 @@ datasets:
         in the selected DBLP, OpenAlex or Crossref subsets, plus their
         activities. Selection is by explicit iD list, never by name.
       sample: "See samples[].subset_rule."
+      real_data_run: >-
+        Phase 16c human decision: enrichment is only the committed sample
+        (samples[] below), not the functional_run selection above.
     linkage_fields:
       - orcid
       - given_names
@@ -632,6 +713,7 @@ datasets:
       - "An ORCID iD is strong evidence only when the iD itself is present on both sides of a link."
       - "Works lists are self-asserted or member-asserted and can be incomplete or duplicated."
       - "Only records created or claimed by individuals are included."
+      - "Phase 16c real-data run (human decision): enrichment uses only the committed sample: 1 record, of a fictitious person, with 6 distinct work DOIs. Neither the iD nor any of those DOIs occurs in the DBLP excerpt (measured 2026-11-27). The run provides no meaningful ORCID identity evidence for real researchers."
     validation_commands:
       - "md5sum -c <list built from source.files[].md5>"
       - "tar -tzf ORCID_2026_10_summaries.tar.gz | head"
@@ -734,6 +816,7 @@ datasets:
         <out>/RETRIEVAL_WINDOW), written by download.sh and recorded in the
         run manifest.
         The committed sample reflects API state at 2026-11-20T02:06:32Z.
+        Phase 16c real-data run staged snapshot=2026-11-20: that sample only.
       sample_retrieval_date: "2026-11-20"
     retrieval:
       script: "datasets/scripts/download.sh"
@@ -784,6 +867,12 @@ datasets:
         remote_bytes: null
         method: "API route: no fixed remote object; volume depends on the DBLP subset DOI list. Bulk alternative: no byte-exact size observed."
         local_bytes: null
+    real_data_run_snapshots: # raw-zone snapshot=<label> segments of the Phase 16c real-data run
+      - snapshot: "2026-11-20"
+        content: "committed REST API sample: 10 works"
+        label_basis: "UTC date of samples[].retrieved_at 2026-11-20T02:06:32Z, equal to snapshot.sample_retrieval_date"
+        files:
+          - {name: "crossref-works-api-linked.jsonl", sha256: "855c221447d1ab399bae0db0ab4c974a70c5f31bad65fdca53e06a05b14efa6c"}
     s3_raw_prefix: "s3://${RAW_BUCKET}/crossref/snapshot=${RETRIEVAL_DATE}/"
     integrity:
       policy: >-
@@ -807,6 +896,10 @@ datasets:
         de-duplicated; one Crossref works item per DOI that Crossref
         resolves. No title or name search is used.
       sample: "See samples[].subset_rule."
+      real_data_run: >-
+        Phase 16c human decision: enrichment is only the committed sample
+        (samples[] below), not the functional_run selection above. The sample
+        reflects API state at 2026-11-20T02:06:32Z.
     linkage_fields:
       - DOI
       - title
@@ -836,6 +929,7 @@ datasets:
       - "API results are live state; two runs on different dates can differ. Record RETRIEVED_AT with every run."
       - "Only DOIs registered with Crossref are covered; DataCite and other registrars are absent."
       - "Works without a DOI in dblp cannot be retrieved by this route."
+      - "Phase 16c real-data run (human decision): enrichment uses only the committed sample of 10 works. 5 of its 10 DOIs belong to DBLP excerpt records that pass the subset rule; the other 5 belong to excerpt records that are pre-2000 (4) or from 2026 (1) (measured 2026-11-27). Linkage to the capped DBLP works is unmeasured, can be zero because the cap ignores linkage, and says nothing about Crossref coverage or match quality at scale."
       - "Observed rate-limit headers on 2026-11-20 for a single-DOI request: x-rate-limit-limit 5, x-rate-limit-interval 1s, x-api-pool public-single. Limits may change; respect the headers."
     validation_commands:
       - "(cd <out> && sha256sum -c crossref-api-batch-*.jsonl.sha256)"

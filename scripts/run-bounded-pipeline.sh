@@ -2,18 +2,44 @@
 # run-bounded-pipeline.sh - run the Hadoop (and optionally Spark) pipeline, locally or on EMR.
 #
 #   scripts/run-bounded-pipeline.sh --local [--name <run name>] [--stages hadoop[,spark]]
-#   scripts/run-bounded-pipeline.sh --env dev [--git-sha <sha>] [--wait-timeout <seconds>]
+#   scripts/run-bounded-pipeline.sh --local --input-root <dir> [--name <run name>]
+#                                   [--stages hadoop[,er][,spark]] [--heap <n>g]
+#                                   [--stage-timeout <seconds>] [--decided-at <ISO instant>]
+#                                   [--match-decisions <ER run dir>]
+#   scripts/run-bounded-pipeline.sh --env dev [--stages hadoop|spark|hadoop,spark]
+#                                   [--git-sha <sha>] [--wait-timeout <seconds>]
 #                                   [--profile <name>] [--region <region>]
 #
 # --local: no AWS. Runs the packaged-source drivers through sbt on the committed samples
 #          (datasets/samples), writing under target/pipeline-local/<name>/ (git-ignored).
 #          The spark stage uses modules/spark/config/local-run.properties exactly as the Spark
 #          module documents (its input root and run ID must exist from an earlier hadoop run).
+# --local --input-root <dir>: no AWS. Reads a real raw root laid out exactly like the S3 raw
+#          zone: <dir>/<dblp|openalex|orcid|crossref>/snapshot=<YYYY-MM-DD>/<file>, one DBLP
+#          XML file, the DTD beside it (or SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH). Symbolic links
+#          are refused (use hard links or copies). Outputs: <name>/{hadoop,er,spark}; the
+#          default name is real-<sha>.
+#            er stage   entity resolution on this run's Hadoop output with adjudicator "off"
+#                       (no model call) and the er-v1 thresholds file. It runs automatically
+#                       before spark unless --match-decisions names an existing ER run dir.
+#                       --decided-at defaults to the HEAD commit time (reproducible).
+#            spark      local-run.properties for the algorithm values; input, decision, output
+#                       and checkpoint locations point into this run; shuffle partitions 32.
+#          --heap sets -Xmx of the Hadoop, ER and Spark JVMs (default 4g). --stage-timeout
+#          bounds each stage (default 21600 s; 3600 s without --input-root).
+#          Settings passed through from the environment (defaults: SCHOLARCHAIN_ENV=dev,
+#          dev.conf): DBLP_SUBSET_MAX_WORKS, DBLP_SUBSET_RECORD_TYPES, DBLP_SUBSET_START_YEAR,
+#          DBLP_SUBSET_END_YEAR, SCHOLARCHAIN_HADOOP_* (reducers default 8),
+#          SCHOLARCHAIN_SPARK_SHUFFLE_PARTITIONS. An interrupted Hadoop job leaves output that
+#          the driver refuses to reuse: choose a new --name.
 # --env:   cloud run through the Step Functions state machine created by Terraform when
 #          enable_emr=true. The jars are built from the clean HEAD (sbt packageJobs), uploaded to
 #          the artifacts bucket under jobs/<git sha>/, and the execution is bounded by the state
 #          machine's per-step timeouts and by this script's --wait-timeout. The input volume is
 #          bounded by the configured DBLP_SUBSET_MAX_WORKS and the raw prefixes, never here.
+#          --stages (default hadoop,spark) sends the input field "stage" for a single stage;
+#          the run record lists the stages that were requested. Entity resolution is not a
+#          cloud stage: run it between a hadoop and a spark execution.
 #
 # The cluster itself is never created or resized here: it must already exist (enable_emr).
 #
@@ -29,10 +55,14 @@
 #   Functions execution and writes the run record before exiting).
 # Human approval points (cloud): the EMR cost and bounds (cluster size, managed-scaling limits,
 #   per-step timeouts, --wait-timeout) and the approved environment list, before /run-pipeline.
-# Evidence: build/pipeline-run-<name>.json with the dataset snapshots (from
-#   datasets/dataset-manifest.yaml), the commit SHA, the run IDs (execution ARN and name), the
-#   configuration (stages, step arguments, timeouts) and the output S3 prefixes or local
-#   directories, plus start and end UTC times and final status.
+# Evidence: build/pipeline-run-<name>.json with the dataset snapshots, the commit SHA, the run
+#   IDs (execution ARN and name), the configuration (stages, step arguments, timeouts) and the
+#   output S3 prefixes or local directories, plus start and end UTC times and final status.
+#   datasetSnapshots.<dataset> holds the run's snapshot=<label> value(s) in "date", a "basis",
+#   a "snapshots" list with the files, and the manifest's full-corpus date and label under
+#   "sourceSnapshot" (not what was run). --env: from the manifest's real_data_run_snapshots
+#   (the declared input, not proof of the bucket contents). --local --input-root: from the
+#   files listed under that root. --local on the samples: no snapshot label.
 # Rollback behavior: none for data. A run writes under a prefix keyed by the commit SHA and
 #   never overwrites an earlier run's prefix; a run that exceeds --wait-timeout is stopped.
 # Signals and failures (cloud): an EXIT/TERM/INT trap stops the Step Functions execution if it is
@@ -42,6 +72,8 @@
 #   the human must stop the execution (its ARN is in the record and on the EXECUTION_ARN line).
 # Needs python3 with PyYAML (preflight-checked) to write the run record.
 
+# Each local stage exports its settings inside its own ( ... ) subshell on purpose.
+# shellcheck disable=SC2030,SC2031
 set -euo pipefail
 IFS=$'\n\t'
 
@@ -51,7 +83,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 MODE=""
 ENV_NAME=""
 RUN_NAME=""
-STAGES="hadoop"
+STAGES=""
+INPUT_ROOT=""
+HEAP=""
+STAGE_TIMEOUT=""
+ER_DECIDED_AT=""
+MATCH_DECISIONS=""
 GIT_SHA=""
 SC_PROFILE=""
 SC_REGION=""
@@ -64,7 +101,12 @@ while [[ $# -gt 0 ]]; do
     --local) MODE="local"; shift ;;
     --env) ENV_NAME="${2:?--env needs a value}"; MODE="cloud"; shift 2 ;;
     --name) RUN_NAME="${2:?--name needs a value}"; shift 2 ;;
-    --stages) STAGES="${2:?--stages needs hadoop[,spark]}"; shift 2 ;;
+    --stages) STAGES="${2:?--stages needs hadoop[,er][,spark]}"; shift 2 ;;
+    --input-root) INPUT_ROOT="${2:?--input-root needs a directory}"; shift 2 ;;
+    --heap) HEAP="${2:?--heap needs a size such as 4g}"; shift 2 ;;
+    --stage-timeout) STAGE_TIMEOUT="${2:?--stage-timeout needs seconds}"; shift 2 ;;
+    --decided-at) ER_DECIDED_AT="${2:?--decided-at needs an ISO instant}"; shift 2 ;;
+    --match-decisions) MATCH_DECISIONS="${2:?--match-decisions needs a directory}"; shift 2 ;;
     --git-sha) GIT_SHA="${2:?--git-sha needs a value}"; shift 2 ;;
     --wait-timeout) WAIT_TIMEOUT="${2:?--wait-timeout needs seconds}"; shift 2 ;;
     --profile) SC_PROFILE="${2:?--profile needs a value}"; shift 2 ;;
@@ -75,29 +117,76 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$MODE" ]] || usage_error "give --local or --env <name>"
-[[ "$STAGES" =~ ^(hadoop|spark)(,(hadoop|spark))*$ ]] || usage_error "--stages must be hadoop, spark or hadoop,spark"
+[[ -z "$STAGES" || "$STAGES" =~ ^(hadoop|er|spark)(,(hadoop|er|spark))*$ ]] ||
+  usage_error "--stages is a comma list of hadoop, er, spark"
 [[ "$WAIT_TIMEOUT" =~ ^[0-9]+$ ]] || usage_error "--wait-timeout must be a number of seconds"
+if [[ "$MODE" == "cloud" ]]; then
+  [[ -z "$INPUT_ROOT$HEAP$STAGE_TIMEOUT$ER_DECIDED_AT$MATCH_DECISIONS" ]] ||
+    usage_error "--input-root, --heap, --stage-timeout, --decided-at and --match-decisions are for --local only"
+  [[ -n "$STAGES" ]] || STAGES="hadoop,spark"
+  [[ "$STAGES" == "hadoop" || "$STAGES" == "spark" || "$STAGES" == "hadoop,spark" ]] ||
+    usage_error "--stages with --env is hadoop, spark or hadoop,spark (er is not a cloud stage)"
+else
+  [[ -n "$STAGES" ]] || STAGES="hadoop"
+  if [[ -z "$INPUT_ROOT" ]]; then
+    [[ ",$STAGES," != *",er,"* && -z "$ER_DECIDED_AT$MATCH_DECISIONS" ]] ||
+      usage_error "the er stage, --decided-at and --match-decisions need --input-root"
+    [[ -n "$STAGE_TIMEOUT" ]] || STAGE_TIMEOUT=3600
+  else
+    [[ -n "$STAGE_TIMEOUT" ]] || STAGE_TIMEOUT=21600
+    [[ -n "$HEAP" ]] || HEAP=4g
+  fi
+  [[ "$STAGE_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || usage_error "--stage-timeout must be a number of seconds"
+  [[ -z "$HEAP" || "$HEAP" =~ ^[1-9][0-9]*[mg]$ ]] || usage_error "--heap must look like 4g or 4096m"
+  [[ -z "$ER_DECIDED_AT" || "$ER_DECIDED_AT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] ||
+    usage_error "--decided-at must be YYYY-MM-DDTHH:MM:SSZ"
+fi
 [[ "$MODE" == "local" ]] || resolve_region
 require_cmd git timeout python3
 # The run record needs PyYAML; fail before any work rather than after a long run.
 python3 -I -c 'import yaml' 2>/dev/null || die "python3 module 'yaml' (PyYAML) is required to write the run record; install it first"
 
 # write_run_record <file> <name> <started> <status> <stages> <run ids json> <config json> <outputs json>
-# Writes the run record: dataset snapshots come from datasets/dataset-manifest.yaml.
+# Writes the run record (dataset snapshots: see "Evidence" in the header). The globals INPUT_ROOT
+# and INPUT_FILES_JSON (set by check_input_root) select the local --input-root form.
 write_run_record() {
   mkdir -p "$SC_BUILD_DIR"
-  python3 -I - "$SC_REPO_ROOT/datasets/dataset-manifest.yaml" "$@" <<'PY'
+  python3 -I - "$SC_REPO_ROOT/datasets/dataset-manifest.yaml" "$@" "$INPUT_ROOT" "${INPUT_FILES_JSON:-[]}" <<'PY'
 import json
 import sys
 
 import yaml
 
 manifest, out, name, mode, sha, started, ended, status, stages, run_ids, config, outputs, region = sys.argv[1:14]
+input_root, input_files = sys.argv[14], json.loads(sys.argv[15])
 doc = yaml.safe_load(open(manifest))
 snapshots = {}
 for ds in doc.get("selected_datasets", []):
-    snap = (doc["datasets"].get(ds) or {}).get("snapshot") or {}
-    snapshots[ds] = {"date": snap.get("date"), "label": snap.get("label")}
+    entry = doc["datasets"].get(ds) or {}
+    source = entry.get("snapshot") or {}
+    if mode == "cloud":
+        basis = ("declared input (manifest real_data_run_snapshots); "
+                 "not proof of the raw bucket contents")
+        used = entry.get("real_data_run_snapshots") or []
+    elif input_root:
+        basis = ("files listed under --input-root; a stage that reuses earlier output "
+                 "does not re-read or re-verify them")
+        by_label = {}
+        for rel in input_files:
+            dataset, segment, file_name = rel.split("/")
+            if dataset == ds:
+                by_label.setdefault(segment.split("=", 1)[1], []).append(file_name)
+        used = [{"snapshot": label, "files": names} for label, names in sorted(by_label.items())]
+    else:
+        basis = "committed samples (datasets/samples); no raw-zone snapshot label"
+        used = []
+    # "date" (read by experiments/bin) is the run's own label(s), never the full-corpus date.
+    snapshots[ds] = {
+        "date": ", ".join(str(item["snapshot"]) for item in used) or None,
+        "basis": basis,
+        "snapshots": used,
+        "sourceSnapshot": {"date": source.get("date"), "label": source.get("label")},
+    }
 record = {
     "name": name, "mode": mode, "commitSha": sha, "region": region or None,
     "startedAtUtc": started, "endedAtUtc": ended, "status": status,
@@ -108,7 +197,7 @@ record = {
     "outputs": json.loads(outputs),
 }
 with open(out, "w") as fh:
-    json.dump(record, fh, indent=2)
+    json.dump(record, fh, indent=2, default=str)
     fh.write("\n")
 PY
 }
@@ -126,9 +215,163 @@ local_failed() {
   return 0
 }
 
+# ---- local --input-root run -------------------------------------------------------------
+LOCAL_DTD=""
+INPUT_FILES_JSON="[]"
+
+# check_input_root: the directory must be laid out exactly like the S3 raw zone, because the
+# driver reads every matching file under it and silently ignores unknown names. Sets
+# INPUT_ROOT (absolute), LOCAL_DTD and INPUT_FILES_JSON.
+check_input_root() {
+  [[ -d "$INPUT_ROOT" ]] || die "--input-root is not a directory: $INPUT_ROOT"
+  INPUT_ROOT="$(realpath -e -- "$INPUT_ROOT")"
+  [[ "$INPUT_ROOT" =~ ^[A-Za-z0-9._/+-]+$ ]] || die "--input-root path may contain only letters, digits, . _ + - /"
+  local links files f rel ds xml=0 dtds=0 dtd="" names=""
+  links="$(find "$INPUT_ROOT" -type l -print)" || die "cannot list $INPUT_ROOT"
+  [[ -z "$links" ]] || die "symbolic links under --input-root are refused (use hard links or copies): $links"
+  files="$(find "$INPUT_ROOT" -type f -print | LC_ALL=C sort)" || die "cannot list $INPUT_ROOT"
+  [[ -n "$files" ]] || die "--input-root holds no file"
+  while IFS= read -r f; do
+    rel="${f#"$INPUT_ROOT"/}"
+    [[ "$rel" =~ ^(dblp|openalex|orcid|crossref)/snapshot=[0-9]{4}-[0-9]{2}-[0-9]{2}/[A-Za-z0-9._+-]+$ ]] ||
+      die "not the raw layout <dataset>/snapshot=<YYYY-MM-DD>/<file>: $rel"
+    ds="${rel%%/*}"
+    [[ "$rel" != *.sha256 && "$rel" != *.md5 ]] || continue
+    case "$ds:$rel" in
+      dblp:*.xml | dblp:*.xml.gz | dblp:*.xml.bz2) xml=$((xml + 1)) ;;
+      dblp:*.dtd) dtds=$((dtds + 1)); dtd="$f" ;;
+      openalex:*.jsonl | openalex:*.jsonl.gz | openalex:*.jsonl.bz2) ;;
+      crossref:*.jsonl | crossref:*.jsonl.gz | crossref:*.jsonl.bz2) ;;
+      orcid:*.xml | orcid:*.xml.gz | orcid:*.xml.bz2) ;;
+      *) die "the driver would silently ignore this file: $rel" ;;
+    esac
+    names="$names${names:+, }\"$rel\""
+  done <<<"$files"
+  [[ "$xml" -eq 1 ]] || die "expected exactly one DBLP XML file under $INPUT_ROOT/dblp, found $xml"
+  if [[ -n "${SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH:-}" ]]; then
+    LOCAL_DTD="$SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH"
+  else
+    [[ "$dtds" -eq 1 ]] || die "expected one *.dtd under $INPUT_ROOT/dblp (found $dtds), or set SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH"
+    LOCAL_DTD="$dtd"
+  fi
+  for ds in openalex orcid crossref; do
+    [[ "$files" == *"$INPUT_ROOT/$ds/snapshot="* ]] || warn "no $ds file under --input-root"
+  done
+  INPUT_FILES_JSON="[$names]"
+}
+
+# sbt_forked <project> <command>: a stage whose main runs in a forked JVM (hadoop, spark).
+sbt_forked() {
+  local project="$1" command="$2"
+  local -a args=(-batch)
+  [[ -z "$HEAP" ]] || args+=("set $project / Compile / run / javaOptions += \"-Xmx$HEAP\"")
+  timeout --foreground "$STAGE_TIMEOUT" sbt "${args[@]}" "$command"
+}
+
+# single_er_run <er output root>: the one run_id=<hex> directory under it.
+single_er_run() {
+  local -a runs=()
+  local d
+  for d in "$1"/run_id=*; do
+    [[ ! -d "$d" ]] || runs+=("$d")
+  done
+  [[ "${#runs[@]}" -eq 1 ]] ||
+    die "expected exactly one ER run under $1, found ${#runs[@]}; choose a new --name or pass --match-decisions"
+  printf '%s' "${runs[0]}"
+}
+
+# run_er_stage <out>: entity resolution on this run's Hadoop output. ResolveSample runs inside
+# the sbt JVM, so --heap is given to sbt itself. Adjudicator "off" calls no model; the tool
+# still requires a complete LLM provider setting, so unused placeholders are given.
+run_er_stage() {
+  local out="$1" decided="$ER_DECIDED_AT"
+  [[ -n "$decided" ]] ||
+    decided="$(TZ=UTC git -C "$SC_REPO_ROOT" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+  step "local entity-resolution stage (adjudicator off, decided-at $decided) -> $out/er"
+  (
+    cd "$SC_REPO_ROOT"
+    local line
+    while IFS= read -r line; do
+      [[ -z "$line" || "$line" == \#* ]] && continue
+      export "${line?}"
+    done <modules/entity-resolution/config/er-v1-thresholds.properties
+    export SCHOLARCHAIN_ENV=dev SCHOLARCHAIN_LLM_PROVIDER=bedrock \
+      SYNTHESIS_MODEL_ID=unused-adjudicator-off VERIFICATION_MODEL_ID=unused-adjudicator-off
+    timeout --foreground "$STAGE_TIMEOUT" sbt -batch "-J-Xmx$HEAP" \
+      "entityResolution/runMain scholarchain.er.run.ResolveSample --hadoop-root $out/hadoop --output-root $out/er --adjudicator off --decided-at $decided --er-policy-properties modules/entity-resolution/config/er-v1-thresholds.properties"
+  )
+}
+
+# run_real_spark <out> <sha> <decisions dir>: algorithm values from local-run.properties; every
+# location points into this run. The fixed sample run ID of that file is dropped.
+run_real_spark() {
+  local out="$1" sha="$2" decisions="$3"
+  local partitions="${SCHOLARCHAIN_SPARK_SHUFFLE_PARTITIONS:-32}"
+  step "local Spark stage on $out/hadoop with decisions $decisions -> $out/spark"
+  (
+    cd "$SC_REPO_ROOT"
+    local line
+    while IFS= read -r line; do
+      [[ -z "$line" || "$line" == \#* || "$line" == SCHOLARCHAIN_SPARK_* ]] && continue
+      export "${line?}"
+    done <modules/spark/config/local-run.properties
+    unset SCHOLARCHAIN_SPARK_HADOOP_RUN_ID
+    export SCHOLARCHAIN_SPARK_HADOOP_INPUT_ROOT="$out/hadoop" \
+      SCHOLARCHAIN_SPARK_MATCH_DECISIONS_DIR="$decisions" \
+      SCHOLARCHAIN_SPARK_OUTPUT_ROOT="$out/spark" \
+      SCHOLARCHAIN_SPARK_CHECKPOINT_DIR="$out/spark-checkpoints" \
+      SCHOLARCHAIN_SPARK_CHECKPOINT_INTERVAL="${SCHOLARCHAIN_SPARK_CHECKPOINT_INTERVAL:-3}" \
+      SCHOLARCHAIN_SPARK_SHUFFLE_PARTITIONS="$partitions"
+    sbt_forked sparkAnalytics \
+      "sparkAnalytics/runMain scholarchain.spark.run.GraphPipeline --local --code-version $sha"
+  )
+}
+
+# run_real_stages <out> <sha>
+run_real_stages() {
+  local out="$1" sha="$2" decisions="$MATCH_DECISIONS"
+  local reducers="${SCHOLARCHAIN_HADOOP_NUM_REDUCERS:-8}"
+  local name
+  for name in DBLP_SUBSET_MAX_WORKS DBLP_SUBSET_RECORD_TYPES DBLP_SUBSET_START_YEAR DBLP_SUBSET_END_YEAR; do
+    info "$name=${!name:-<unset: dev.conf>}"
+  done
+  info "reducers=$reducers heap=$HEAP stage-timeout=${STAGE_TIMEOUT}s dtd=$LOCAL_DTD"
+  if [[ -n "$decisions" ]]; then
+    [[ -d "$decisions/decisions" ]] || die "--match-decisions has no decisions/ directory: $decisions"
+    decisions="$(realpath -e -- "$decisions")"
+  fi
+
+  if [[ ",$STAGES," == *",hadoop,"* ]]; then
+    step "local Hadoop stage on $INPUT_ROOT -> $out/hadoop"
+    (
+      cd "$SC_REPO_ROOT"
+      export SCHOLARCHAIN_ENV="${SCHOLARCHAIN_ENV:-dev}" \
+        SCHOLARCHAIN_HADOOP_NUM_REDUCERS="$reducers" \
+        SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH="$LOCAL_DTD"
+      sbt_forked hadoop \
+        "hadoop/runMain scholarchain.hadoop.driver.PipelineDriver --local --input-root $INPUT_ROOT --output-root $out/hadoop --code-version $sha"
+    )
+  fi
+
+  if [[ ",$STAGES," == *",er,"* ]] || [[ ",$STAGES," == *",spark,"* && -z "$decisions" ]]; then
+    run_er_stage "$out"
+  fi
+
+  if [[ ",$STAGES," == *",spark,"* ]]; then
+    [[ -n "$decisions" ]] || decisions="$(single_er_run "$SC_REPO_ROOT/$out/er")"
+    run_real_spark "$out" "$sha" "$decisions"
+  fi
+}
+
 run_local() {
   require_cmd sbt
-  [[ -n "$RUN_NAME" ]] || RUN_NAME="local-$(head_sha)"
+  local prefix="local"
+  if [[ -n "$INPUT_ROOT" ]]; then
+    require_cmd realpath find
+    check_input_root
+    prefix="real"
+  fi
+  [[ -n "$RUN_NAME" ]] || RUN_NAME="$prefix-$(head_sha)"
   [[ "$RUN_NAME" =~ ^[A-Za-z0-9._-]+$ ]] || die "--name may contain only letters, digits, . _ -"
   local out="target/pipeline-local/$RUN_NAME"
   local sha started
@@ -139,37 +382,44 @@ run_local() {
   # shellcheck disable=SC2064  # values are fixed now on purpose
   trap "local_failed '$RUN_NAME' '$sha' '$started' '$out'" EXIT
 
-  if [[ ",$STAGES," == *",hadoop,"* ]]; then
-    step "local Hadoop stage on datasets/samples -> $out/hadoop"
-    (
-      cd "$SC_REPO_ROOT"
-      SCHOLARCHAIN_ENV=dev \
-        SCHOLARCHAIN_HADOOP_NUM_REDUCERS=2 \
-        SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH=datasets/samples/dblp/dblp-2023-06-28.dtd \
-        timeout --foreground 3600 sbt -batch \
-        "hadoop/runMain scholarchain.hadoop.driver.PipelineDriver --local --input-root datasets/samples --output-root $out/hadoop --code-version $sha"
-    )
-  fi
+  local config outputs
+  if [[ -n "$INPUT_ROOT" ]]; then
+    run_real_stages "$out" "$sha"
+    config="{\"stages\": \"$STAGES\", \"hadoopReducers\": \"${SCHOLARCHAIN_HADOOP_NUM_REDUCERS:-8}\", \"inputRoot\": \"$INPUT_ROOT\", \"inputFiles\": $INPUT_FILES_JSON, \"heap\": \"$HEAP\", \"dblpMaxWorks\": \"${DBLP_SUBSET_MAX_WORKS:-dev.conf}\", \"erAdjudicator\": \"off\", \"sparkConfig\": \"modules/spark/config/local-run.properties (locations overridden)\"}"
+    outputs="{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\", \"er\": \"$SC_REPO_ROOT/$out/er\", \"spark\": \"$SC_REPO_ROOT/$out/spark\"}"
+  else
+    if [[ ",$STAGES," == *",hadoop,"* ]]; then
+      step "local Hadoop stage on datasets/samples -> $out/hadoop"
+      (
+        cd "$SC_REPO_ROOT"
+        export SCHOLARCHAIN_ENV=dev \
+          SCHOLARCHAIN_HADOOP_NUM_REDUCERS=2 \
+          SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH=datasets/samples/dblp/dblp-2023-06-28.dtd
+        sbt_forked hadoop \
+          "hadoop/runMain scholarchain.hadoop.driver.PipelineDriver --local --input-root datasets/samples --output-root $out/hadoop --code-version $sha"
+      )
+    fi
 
-  if [[ ",$STAGES," == *",spark,"* ]]; then
-    step "local Spark stage with modules/spark/config/local-run.properties"
-    (
-      cd "$SC_REPO_ROOT"
-      declare -a pairs=()
-      while IFS= read -r line; do
-        [[ -z "$line" || "$line" == \#* ]] && continue
-        pairs+=("$line")
-      done <modules/spark/config/local-run.properties
-      env "${pairs[@]}" timeout --foreground 3600 sbt -batch \
-        "sparkAnalytics/runMain scholarchain.spark.run.GraphPipeline --local --code-version $sha"
-    )
+    if [[ ",$STAGES," == *",spark,"* ]]; then
+      step "local Spark stage with modules/spark/config/local-run.properties"
+      (
+        cd "$SC_REPO_ROOT"
+        local line
+        while IFS= read -r line; do
+          [[ -z "$line" || "$line" == \#* ]] && continue
+          export "${line?}"
+        done <modules/spark/config/local-run.properties
+        sbt_forked sparkAnalytics \
+          "sparkAnalytics/runMain scholarchain.spark.run.GraphPipeline --local --code-version $sha"
+      )
+    fi
+    config="{\"stages\": \"$STAGES\", \"hadoopReducers\": 2, \"inputRoot\": \"datasets/samples\", \"sparkConfig\": \"modules/spark/config/local-run.properties\"}"
+    outputs="{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\"}"
   fi
   local_done=true
   local record="$SC_BUILD_DIR/pipeline-run-$RUN_NAME.json"
   write_run_record "$record" "$RUN_NAME" local "$sha" "$started" "$(utc_now)" SUCCEEDED "$STAGES" \
-    "{\"localRunName\": \"$RUN_NAME\"}" \
-    "{\"stages\": \"$STAGES\", \"hadoopReducers\": 2, \"inputRoot\": \"datasets/samples\", \"sparkConfig\": \"modules/spark/config/local-run.properties\"}" \
-    "{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\"}" ""
+    "{\"localRunName\": \"$RUN_NAME\"}" "$config" "$outputs" ""
   info "PIPELINE_RUN_RECORD=$record"
   step "local run complete: outputs under $SC_REPO_ROOT/$out"
 }
@@ -277,11 +527,11 @@ run_cloud() {
   input="$(mktemp)"
   C_INPUT="$input"
   python3 -I - "$input" "$bucket_artifacts" "$prefix" "$(basename "$hadoop_jar")" "$(basename "$spark_jar")" \
-    "$bucket_raw" "$bucket_curated" "$GIT_SHA" <<'PY'
+    "$bucket_raw" "$bucket_curated" "$GIT_SHA" "$STAGES" <<'PY'
 import json
 import sys
 
-out, artifacts, prefix, hjar, sjar, raw, curated, sha = sys.argv[1:9]
+out, artifacts, prefix, hjar, sjar, raw, curated, sha, stages = sys.argv[1:10]
 doc = {
     "hadoopStepArgs": [
         "hadoop", "jar", f"s3://{artifacts}/{prefix}/{hjar}",
@@ -295,6 +545,9 @@ doc = {
         f"s3://{artifacts}/{prefix}/{sjar}", "--code-version", sha,
     ],
 }
+# No "stage" field means both steps (the state machine's SelectStages choice).
+if stages != "hadoop,spark":
+    doc["stage"] = stages
 json.dump(doc, open(out, "w"))
 PY
   # The execution ARN is derivable from the name, so a signal that arrives before start-execution
@@ -339,7 +592,7 @@ PY
   info "PIPELINE_RUN_RECORD=$C_RECORD"
   [[ "$C_REASON" != "wait-timeout" ]] || die "execution stopped at the wait timeout"
   [[ "$C_STATUS" == "SUCCEEDED" ]] || die "execution ended with status $C_STATUS ($exec_arn)"
-  step "pipeline succeeded: outputs under s3://$bucket_curated/hadoop/$GIT_SHA/"
+  step "pipeline succeeded (stages $STAGES); Hadoop output root s3://$bucket_curated/hadoop/$GIT_SHA/"
 }
 
 case "$MODE" in

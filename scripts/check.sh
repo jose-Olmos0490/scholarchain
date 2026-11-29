@@ -15,8 +15,8 @@
 #   contracts     dataset manifest and sample validators (datasets/scripts), no network
 #   schemas       jq parses prompts/manifest.json, prompts/schemas/*.json and the
 #                 entity-resolution schemas
-#   python-tests  python3 -m unittest discover on experiments/tests and load-tests/tests (offline
-#                 fakes; needs PyYAML). Both suites run; either one failing fails the gate
+#   python-tests  python3 -m unittest discover on experiments/tests, load-tests/tests and
+#                 scripts/tests (offline; needs PyYAML). All suites run; any failure fails the gate
 #   terraform     terraform fmt -check -recursive infra/terraform, then for every directory under
 #                 infra/terraform/environments: init -backend=false and validate
 #
@@ -158,7 +158,7 @@ g_schemas() {
 g_python_tests() {
   local d rc=0
   require_cmd python3 timeout
-  for d in experiments/tests load-tests/tests; do
+  for d in experiments/tests load-tests/tests scripts/tests; do
     [[ -d "$d" ]] || die "missing test directory: $d"
     info "python tests in $d"
     # -B: no __pycache__ in the tree

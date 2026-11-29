@@ -8,7 +8,7 @@
 id: D
 name: D-query-load
 priority: 3
-purpose: 'Query load at 1, 5, 10 and 20 concurrent clients: latency, throughput, error rate, ECS tasks and CPU.'
+purpose: 'Query load at 1, 5, 10 and 25 concurrent clients: latency, throughput, error rate, ECS tasks and CPU.'
 approval:
   status: PENDING_HUMAN_APPROVAL
   approved_by: null
@@ -44,19 +44,19 @@ resource_bounds:
       max_tasks: 3
       cpu_units: 1024
       memory_mib: 2048
-      source: infra/terraform/environments/dev/variables.tf:210-216
+      source: infra/terraform/environments/dev/variables.tf:226-265
     graph-evidence-api:
       min_tasks: 1
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:217-223
+      source: infra/terraform/environments/dev/variables.tf:226-265
     embedding-worker:
       min_tasks: 0
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:224-230
+      source: infra/terraform/environments/dev/variables.tf:226-265
     caveat: repository defaults; the git-ignored terraform.tfvars may override them and was not read
   api_cpu_target_percent:
     value: 60
@@ -64,21 +64,23 @@ resource_bounds:
   neptune:
     min_ncu: 1
     max_ncu: 4
-    source: infra/terraform/environments/dev/variables.tf:145-153
+    source: infra/terraform/environments/dev/variables.tf:149-158
   api_rate_limit:
     requests: 120
     window_seconds: 60
     scope: per principal, per task
     source: modules/services/src/main/resources/scholarchain-services.conf (rateLimit)
 cost_estimate_usd:
-  incremental: 9.0
-  note: dominated by synthesis-model tokens; model and price unverified
-cost_cap_usd: 15.0
+  incremental: 7.38
+  note: '205 requests (200 planned plus 5 preflight) at an assumed 0.036 USD each, dominated by synthesis-model tokens.
+    The per-request figure predates the Anthropic provider and is unverified'
+cost_cap_usd: 8.0
 known_limitation: Pacing at 110 requests per minute keeps below the 120 per minute per key per task API limit, so
-  in-flight requests are about rate times latency and may never reach 10 or 20. The achieved value is recorded per
+  in-flight requests are about rate times latency and may never reach 10 or 25. The achieved value is recorded per
   request (inFlightAtStart).
 stop_conditions:
-- hard request cap 250
+- hard request cap 205
+- at most 50 requests per level, concurrency at most 25
 - no preflight request returns a non-abstained 200 (PREFLIGHT_NO_ANSWER)
 - 3 consecutive 401/403 (AUTH_FAILURES)
 - over 50% 5xx or transport errors in the last 20 requests (ERROR_RATE)
@@ -99,11 +101,11 @@ load:
   - 1
   - 5
   - 10
-  - 20
-  requests_per_level: 60
-  max_total_requests: 250
+  - 25
+  requests_per_level: 50
+  max_total_requests: 205
   max_requests_per_minute: 110
-  # cost_estimate_usd.incremental 9.0 / 250 requests; model and price unverified
+  # assumed, carried from phase 15; model price unverified
   estimated_usd_per_request: 0.036
   request_timeout_seconds: 45
   level_max_seconds: 360

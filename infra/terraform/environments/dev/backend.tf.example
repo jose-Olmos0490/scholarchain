@@ -21,7 +21,7 @@ terraform {
   backend "s3" {
     bucket       = "CHANGE_ME-state-bucket"
     key          = "scholarchain/dev/terraform.tfstate"
-    region       = "us-east-1"
+    region       = "us-east-2" # the Region of the state bucket
     encrypt      = true
     kms_key_id   = "alias/CHANGE_ME-state-key"
     use_lockfile = true

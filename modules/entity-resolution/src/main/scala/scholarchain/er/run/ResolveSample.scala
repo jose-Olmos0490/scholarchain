@@ -1,9 +1,12 @@
 package scholarchain.er.run
 
+import java.io.{BufferedWriter, OutputStreamWriter, Writer}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.time.Instant
-import scala.util.Try
+import scala.collection.immutable.TreeMap
+import scala.jdk.CollectionConverters.*
+import scala.util.{Try, Using}
 import scholarchain.core.config.*
 import scholarchain.core.ids.StableIds
 import scholarchain.core.json.WireCodec
@@ -12,7 +15,7 @@ import scholarchain.core.schema.SchemaVersions
 import scholarchain.core.validation.RecordContract.given
 import scholarchain.er.adjudication.*
 import scholarchain.er.io.*
-import scholarchain.er.model.MatchPath
+import scholarchain.er.model.{EntityView, MatchPath}
 import scholarchain.er.policy.*
 import scholarchain.er.review.*
 
@@ -54,6 +57,12 @@ import scholarchain.er.review.*
   * exists with different bytes, the run fails before writing anything; identical bytes are left
   * as they are.
   *
+  * Memory is bounded in the number of match candidates: they are spilled to
+  * [[scholarchain.er.io.CandidateSpill]] partitions, decided one partition at a time and the
+  * outputs streamed to a staging directory under `<output-root>`, which is removed at the end. The
+  * partition count does not change any output byte. Views (one per record) stay in memory, and so
+  * does every result when a review queue is requested.
+  *
   * Outputs under `<output-root>/run_id=<hex>/`: `decisions/{accepted,rejected,unresolved,
   * conflict}.jsonl` (MatchDecision, `match-decision-v1`), `decision-index.csv`,
   * `run-manifest.json`, `summary.json`; the adjudication cache is
@@ -62,6 +71,9 @@ import scholarchain.er.review.*
 object ResolveSample:
   val PipelineStage = "entity-resolution"
   val CodeVersion = "scholarchain-entity-resolution-0.1.0-phase05-r2"
+
+  /** Candidate partitions per entity type. An execution setting: outputs do not depend on it. */
+  val DefaultPartitions = 128
 
   final case class Args(
       hadoopRoot: Path,
@@ -209,12 +221,74 @@ object ResolveSample:
         sys.exit(1)
       case Right(summary) => println(summary)
 
-  def run(argv: Seq[String], env: Map[String, String]): Either[String, String] =
+  def run(
+      argv: Seq[String],
+      env: Map[String, String],
+      partitions: Int = DefaultPartitions
+  ): Either[String, String] =
+    var staging = Option.empty[Path]
+    try
+      resolve(argv, env) { outputRoot =>
+        Files.createDirectories(outputRoot)
+        val dir = Files.createTempDirectory(outputRoot, ".staging-")
+        staging = Some(dir)
+        dir
+      }(partitions)
+    finally staging.foreach(delete)
+
+  private def delete(dir: Path): Unit =
+    Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse.foreach(Files.delete))
+
+  /** What stays in memory of the Phase 4 tables once the candidates are on disk. */
+  final private case class Inputs(
+      files: Vector[TableFile],
+      views: Map[String, EntityView],
+      exactOutcomes: Vector[ExactIdentifierOutcome],
+      spill: CandidateSpill,
+      works: Int,
+      candidates: Int,
+      researcherNodes: Int,
+      staging: Path
+  )
+
+  private def load(args: Args, staging: Path, partitions: Int): Either[String, Inputs] =
+    Phase4Input.discover(args.hadoopRoot, args.hadoopRunId).flatMap { files =>
+      var views = Map.empty[String, EntityView]
+      var spill = Option.empty[CandidateSpill]
+      var candidates = 0
+      val loaded =
+        try
+          Phase4Input.stream(files) { tables =>
+            views = ViewBuilder.views(tables)
+            val s = CandidateSpill(staging, views, partitions)
+            spill = Some(s)
+            (c, line) =>
+              s.add(c, line)
+              candidates += 1
+          }
+        finally spill.foreach(_.close())
+      loaded.map(d =>
+        Inputs(
+          files,
+          views,
+          d.exactOutcomes,
+          spill.get,
+          d.works.size,
+          candidates,
+          d.researcherNodes.size,
+          staging
+        )
+      )
+    }
+
+  private def resolve(argv: Seq[String], env: Map[String, String])(
+      newStaging: Path => Path
+  )(partitions: Int): Either[String, String] =
     for
       args <- parseArgs(argv)
       policy <- Policy.load(env, args.policyProperties)
       llm <- ConfigLoader.loadSection(LlmProviderConfig, env).left.map(_.message)
-      data <- Phase4Input.load(args.hadoopRoot, args.hadoopRunId)
+      data <- load(args, newStaging(args.outputRoot), partitions)
       cache = JsonlAdjudicationCache(args.outputRoot.resolve("adjudication-cache.jsonl"))
       model <- args.adjudicator match
         case "off" => Right(None)
@@ -280,14 +354,17 @@ object ResolveSample:
         ) ++ apiVersion
       )
 
-  /** Writes every output, write-once: when any target exists with different bytes, nothing is
-    * written and the run fails (a run ID never silently replaces earlier decisions). Targets
-    * whose bytes are already identical are left untouched.
+  /** Moves every staged output to its target, write-once: when any target exists with different
+    * bytes, nothing is written and the run fails (a run ID never silently replaces earlier
+    * decisions). Targets whose bytes are already identical are left untouched.
+    *
+    * @param outputs
+    *   (target, staged file)
     */
-  def commit(outputs: Vector[(Path, String)]): Either[String, Unit] =
-    val bytes = outputs.map((p, t) => (p, t.getBytes(StandardCharsets.UTF_8)))
-    val clashes = bytes.collect {
-      case (p, b) if Files.exists(p) && !java.util.Arrays.equals(Files.readAllBytes(p), b) => p
+  def commit(outputs: Vector[(Path, Path)]): Either[String, Unit] =
+    val clashes = outputs.collect {
+      case (target, staged) if Files.exists(target) && Files.mismatch(target, staged) != -1L =>
+        target
     }
     if clashes.nonEmpty then
       Left(
@@ -296,73 +373,188 @@ object ResolveSample:
           " (the same run ID must reproduce the same bytes; choose a new --output-root)"
       )
     else
-      bytes.foreach { (p, b) =>
-        if !Files.exists(p) then
-          Option(p.getParent).foreach(Files.createDirectories(_))
-          Files.write(p, b)
+      outputs.foreach { (target, staged) =>
+        if !Files.exists(target) then
+          Option(target.getParent).foreach(Files.createDirectories(_))
+          Files.move(staged, target)
       }
       Right(())
+
+  // Unmappable characters are replaced, as by `String.getBytes`.
+  private def writer(path: Path): Writer =
+    new BufferedWriter(
+      new OutputStreamWriter(Files.newOutputStream(path), StandardCharsets.UTF_8),
+      1 << 16
+    )
+
+  /** One CSV line as [[ReviewQueue.csv]] writes it. */
+  private def csvLine(fields: Vector[String]): String =
+    fields.map(ReviewQueue.csvField).mkString("", ",", "\r\n")
+
+  private val IndexColumns = Vector(
+    "decision_id",
+    "candidate_id",
+    "kind",
+    "left_ref",
+    "right_ref",
+    "match_path",
+    "decision",
+    "score",
+    "confidence",
+    "reason_codes"
+  )
+
+  /** Running totals of the summary. */
+  final private class Totals:
+    var pairs = 0
+    var stats = ViewBuilder.PairStats(0, 0, 0, 0)
+    var byKindAndOutcome = TreeMap.empty[String, Int]
+    var byKindAndPath = TreeMap.empty[String, Int]
+    var byKind = TreeMap.empty[String, Int]
+    var unresolvedByKind = TreeMap.empty[String, Int]
+    var pairsInBand = 0
+    var adjudicated = 0
+    var decidedByLlm = 0
+    var answers = 0
+    var modelVersions = Set.empty[String]
+    var inputTokens = 0L
+    var outputTokens = 0L
+
+    private def bump(m: TreeMap[String, Int], k: String, by: Int = 1) =
+      m.updated(k, m.getOrElse(k, 0) + by)
+
+    def add(s: ViewBuilder.PairStats): Unit =
+      stats = ViewBuilder.PairStats(
+        stats.fromCandidates + s.fromCandidates,
+        stats.fromExactOutcomesOnly + s.fromExactOutcomesOnly,
+        stats.unknownRefs + s.unknownRefs,
+        stats.skippedSameWork + s.skippedSameWork
+      )
+
+    def add(p: PairInput, r: DecisionResult): Unit =
+      val kind = ReviewQueue.kindLabel(p.kind)
+      val unresolved = r.decision.decision == MatchOutcome.UNRESOLVED
+      pairs += 1
+      byKindAndOutcome = bump(byKindAndOutcome, s"$kind/${r.decision.decision}")
+      byKindAndPath = bump(byKindAndPath, s"$kind/${r.path}")
+      byKind = bump(byKind, kind)
+      unresolvedByKind = bump(unresolvedByKind, kind, if unresolved then 1 else 0)
+      if r.decision.rulesFired.contains("SCORE_IN_LLM_BAND") then pairsInBand += 1
+      if r.adjudication.isDefined then adjudicated += 1
+      if r.path == MatchPath.LLM_ADJUDICATED && !unresolved then decidedByLlm += 1
+      r.adjudication.filter(_.rawOutput.isDefined).foreach { a =>
+        answers += 1
+        modelVersions += a.modelVersion
+        a.usage.foreach { u =>
+          inputTokens += u.inputTokens
+          outputTokens += u.outputTokens
+        }
+      }
+
+  private def counts(m: TreeMap[String, Int]): ujson.Obj =
+    ujson.Obj.from(m.toSeq.map((k, v) => k -> ujson.Num(v)))
+
+  /** Decides every pair, one partition at a time, in pair order, handing each result to `emit`. */
+  private def decideAll(data: Inputs, ctx: DecisionContext, totals: Totals)(
+      emit: (PairInput, DecisionResult) => Unit
+  ): Option[String] =
+    var error = Option.empty[String]
+    val keys = data.spill.keys.iterator
+    while error.isEmpty && keys.hasNext do
+      val key = keys.next()
+      val partition = Phase4Data(
+        works = Vector.empty,
+        workNodes = Vector.empty,
+        mentionNodes = Vector.empty,
+        researcherNodes = Vector.empty,
+        venues = Vector.empty,
+        institutions = Vector.empty,
+        candidates = data.spill.read(key),
+        exactOutcomes = data.exactOutcomes,
+        files = data.files,
+        invalidRows = Map.empty
+      )
+      val (pairs, stats) = ViewBuilder.pairs(
+        partition,
+        data.views,
+        (kind, left) => kind == key._1 && data.spill.partitionOf(kind, left) == key._2
+      )
+      totals.add(stats)
+      val next = pairs.iterator
+      while error.isEmpty && next.hasNext do
+        val p = next.next()
+        MatchPolicy.decide(p, ctx) match
+          case Left(e) => error = Some(e)
+          case Right(r) => emit(p, r)
+    error
 
   private def execute(
       args: Args,
       policy: Policy,
-      data: Phase4Data,
+      data: Inputs,
       service: Option[AdjudicationService],
       m: RunManifest,
       runId: String
   ): Either[String, String] =
-    val decidedAt = args.decidedAt
-    val outputs = Vector.newBuilder[(Path, String)]
-    def write(path: Path, text: String): Unit = outputs += (path -> text)
-    val views = ViewBuilder.views(data)
-    val (pairs, stats) = ViewBuilder.pairs(data, views)
-    val ctx = DecisionContext(policy, runId, decidedAt, service)
-    val decided = pairs.map(p => MatchPolicy.decide(p, ctx).map(r => (p, r)))
-    decided.collectFirst { case Left(e) => e } match
-      case Some(err) => Left(err)
-      case None =>
-        val results = decided.collect { case Right(x) => x }
-        val runDir = args.outputRoot.resolve("run_id=" + runId.stripPrefix("run:"))
-        for o <- MatchOutcome.values do
-          val lines = results
-            .filter(_._2.decision.decision == o)
-            .map((_, r) => WireCodec.encodeValidated(r.decision))
-          lines
-            .collectFirst { case Left(e) => e }
-            .foreach(e => throw new IllegalStateException(s"invalid decision: $e"))
-          write(
-            runDir.resolve("decisions").resolve(o.toString.toLowerCase + ".jsonl"),
-            lines.collect { case Right(s) => s + "\n" }.mkString
-          )
-        val index = ReviewQueue.csv(
-          Vector(
-            "decision_id",
-            "candidate_id",
-            "kind",
-            "left_ref",
-            "right_ref",
-            "match_path",
-            "decision",
-            "score",
-            "confidence",
-            "reason_codes"
-          ),
-          results.map((p, r) =>
-            Vector(
-              r.decision.decisionId,
-              p.candidateId,
-              ReviewQueue.kindLabel(p.kind),
-              p.left.ref,
-              p.right.ref,
-              r.path.toString,
-              r.decision.decision.toString,
-              f"${r.score}%.6f",
-              f"${r.decision.confidence}%.6f",
-              r.decision.reasonCodes.mkString(";")
+    val outputs = Vector.newBuilder[(Path, Path)]
+    var staged = 0
+    def stage(target: Path): Path =
+      staged += 1
+      val file = data.staging.resolve(s"output-$staged")
+      outputs += (target -> file)
+      file
+    def write(path: Path, text: String): Unit =
+      Files.write(stage(path), text.getBytes(StandardCharsets.UTF_8))
+    val ctx = DecisionContext(policy, runId, args.decidedAt, service)
+    val runDir = args.outputRoot.resolve("run_id=" + runId.stripPrefix("run:"))
+    val totals = Totals()
+    // Results are kept only for the review queue, which selects over all of them.
+    val entries = Vector.newBuilder[QueueEntry]
+    val decisionFiles = MatchOutcome.values.toVector.map { o =>
+      o -> writer(stage(runDir.resolve("decisions").resolve(o.toString.toLowerCase + ".jsonl")))
+    }.toMap
+    val index = writer(stage(runDir.resolve("decision-index.csv")))
+    val error =
+      try
+        index.write(csvLine(IndexColumns))
+        decideAll(data, ctx, totals) { (p, r) =>
+          WireCodec.encodeValidated(r.decision) match
+            case Left(e) => throw new IllegalStateException(s"invalid decision: $e")
+            case Right(line) =>
+              val w = decisionFiles(r.decision.decision)
+              w.write(line)
+              w.write("\n")
+          index.write(
+            csvLine(
+              Vector(
+                r.decision.decisionId,
+                p.candidateId,
+                ReviewQueue.kindLabel(p.kind),
+                p.left.ref,
+                p.right.ref,
+                r.path.toString,
+                r.decision.decision.toString,
+                f"${r.score}%.6f",
+                f"${r.decision.confidence}%.6f",
+                r.decision.reasonCodes.mkString(";")
+              )
             )
           )
-        )
-        write(runDir.resolve("decision-index.csv"), index)
+          totals.add(p, r)
+          if args.reviewQueue.isDefined then
+            entries += QueueEntry(
+              ReviewQueue.pairId(p),
+              ReviewQueue.stratum(p, r, policy.thresholds),
+              p,
+              r
+            )
+        }
+      finally
+        decisionFiles.values.foreach(_.close())
+        index.close()
+    error match
+      case Some(err) => Left(err)
+      case None =>
         StableIds
           .canonicalManifestJson(m)
           .foreach(j =>
@@ -370,21 +562,19 @@ object ResolveSample:
           )
         val queueSummary: ujson.Value = (args.reviewQueue, args.reviewKey, args.quotas) match
           case (Some(q), Some(k), Some(quotas)) =>
-            val entries = results.map((p, r) =>
-              QueueEntry(ReviewQueue.pairId(p), ReviewQueue.stratum(p, r, policy.thresholds), p, r)
-            )
-            val chosen = ReviewQueue.select(entries, quotas)
+            val all = entries.result()
+            val chosen = ReviewQueue.select(all, quotas)
             write(q, ReviewQueue.csv(ReviewQueue.QueueColumns, chosen.map(ReviewQueue.queueRow)))
             write(k, ReviewQueue.csv(ReviewQueue.KeyColumns, chosen.map(ReviewQueue.keyRow)))
             ujson.Obj(
               "queuePath" -> q.toString,
               "keyPath" -> k.toString,
               "requested" -> quotas.total,
-              "available" -> entries.size,
+              "available" -> all.size,
               "selected" -> chosen.size,
               "shortfall" -> math.max(0, quotas.total - chosen.size),
-              "selectedByStratum" -> counts(chosen.map(_.stratum.toString)),
-              "selectedByKind" -> counts(chosen.map(e => ReviewQueue.kindLabel(e.pair.kind)))
+              "selectedByStratum" -> tally(chosen.map(_.stratum.toString)),
+              "selectedByKind" -> tally(chosen.map(e => ReviewQueue.kindLabel(e.pair.kind)))
             )
           case _ => ujson.Null
         val summary = ujson.Obj(
@@ -417,43 +607,33 @@ object ResolveSample:
           "adjudicatorIsFake" -> (args.adjudicator == "fake"),
           "inputs" -> ujson.Obj(
             "files" -> data.files.size,
-            "works" -> data.works.size,
-            "matchCandidates" -> data.candidates.size,
+            "works" -> data.works,
+            "matchCandidates" -> data.candidates,
             "exactIdentifierOutcomes" -> data.exactOutcomes.size,
-            "researcherNodes" -> data.researcherNodes.size,
-            "invalidRows" -> ujson.Obj.from(
-              data.invalidRows.toSeq.sorted.map((k, v) => k -> ujson.Num(v))
-            )
+            "researcherNodes" -> data.researcherNodes,
+            // A run with an invalid row is refused at load.
+            "invalidRows" -> ujson.Obj()
           ),
           "pairs" -> ujson.Obj(
-            "total" -> pairs.size,
-            "fromMatchCandidates" -> stats.fromCandidates,
-            "fromExactOutcomesOnly" -> stats.fromExactOutcomesOnly,
-            "unknownRefs" -> stats.unknownRefs,
-            "skippedSameWorkMentions" -> stats.skippedSameWork
+            "total" -> totals.pairs,
+            "fromMatchCandidates" -> totals.stats.fromCandidates,
+            "fromExactOutcomesOnly" -> totals.stats.fromExactOutcomesOnly,
+            "unknownRefs" -> totals.stats.unknownRefs,
+            "skippedSameWorkMentions" -> totals.stats.skippedSameWork
           ),
-          "decisionsByKindAndOutcome" -> counts(
-            results.map((p, r) => s"${ReviewQueue.kindLabel(p.kind)}/${r.decision.decision}")
-          ),
-          "decisionsByKindAndPath" -> counts(
-            results.map((p, r) => s"${ReviewQueue.kindLabel(p.kind)}/${r.path}")
-          ),
+          "decisionsByKindAndOutcome" -> counts(totals.byKindAndOutcome),
+          "decisionsByKindAndPath" -> counts(totals.byKindAndPath),
           "unresolvedRateByKind" -> ujson.Obj.from(
-            results.groupBy(x => ReviewQueue.kindLabel(x._1.kind)).toSeq.sortBy(_._1).map {
-              (k, xs) =>
-                k -> ujson.Num(
-                  xs.count(_._2.decision.decision == MatchOutcome.UNRESOLVED).toDouble / xs.size
-                )
+            totals.byKind.toSeq.map { (k, n) =>
+              k -> ujson.Num(totals.unresolvedByKind(k).toDouble / n)
             }
           ),
           "llmBand" -> ujson.Obj(
-            "pairsInBand" -> results.count(_._2.decision.rulesFired.contains("SCORE_IN_LLM_BAND")),
+            "pairsInBand" -> totals.pairsInBand,
             // Cache hits are deliberately not reported here: they depend on cache state, and
             // summary.json must be identical for a warm and a cold cache (finding F8).
-            "adjudicated" -> results.count(_._2.adjudication.isDefined),
-            "decidedByLlm" -> results.count((_, r) =>
-              r.path == MatchPath.LLM_ADJUDICATED && r.decision.decision != MatchOutcome.UNRESOLVED
-            )
+            "adjudicated" -> totals.adjudicated,
+            "decidedByLlm" -> totals.decidedByLlm
           ),
           "reviewQueue" -> queueSummary,
           "outputDir" -> runDir.toString
@@ -461,19 +641,18 @@ object ResolveSample:
         // Only a model run reports these. They describe the answers used, cached or not, so they
         // are the same for a warm and a cold cache.
         if args.adjudicator == "llm" then
-          val answers = results.flatMap(_._2.adjudication).filter(_.rawOutput.isDefined)
           summary("adjudicationProvider") = m.parameters("llm.provider")
           summary("adjudicationAnswers") = ujson.Obj(
-            "count" -> answers.size,
+            "count" -> totals.answers,
             "modelVersions" -> ujson.Arr.from(
-              answers.map(_.modelVersion).distinct.sorted.map(ujson.Str(_))
+              totals.modelVersions.toVector.sorted.map(ujson.Str(_))
             ),
-            "inputTokens" -> answers.flatMap(_.usage).map(_.inputTokens).sum.toDouble,
-            "outputTokens" -> answers.flatMap(_.usage).map(_.outputTokens).sum.toDouble
+            "inputTokens" -> totals.inputTokens.toDouble,
+            "outputTokens" -> totals.outputTokens.toDouble
           )
         val text = summary.render(indent = 2)
         write(runDir.resolve("summary.json"), text + "\n")
         commit(outputs.result()).map(_ => text)
 
-  private def counts(xs: Vector[String]): ujson.Obj =
+  private def tally(xs: Vector[String]): ujson.Obj =
     ujson.Obj.from(xs.groupBy(identity).toSeq.sortBy(_._1).map((k, v) => k -> ujson.Num(v.size)))

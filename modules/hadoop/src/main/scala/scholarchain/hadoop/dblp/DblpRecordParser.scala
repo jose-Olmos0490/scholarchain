@@ -48,7 +48,19 @@ object DblpRecordParser:
     f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
     f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false)
     f.setProperty(XMLInputFactory.IS_COALESCING, true)
+    // Each record gets a fresh reader: no parser state survives from one record to the next.
+    if f.isPropertySupported("reuse-instance") then f.setProperty("reuse-instance", false)
     f
+
+  /** `XMLInputFactory.newInstance()` searches the whole classpath for a provider on every call,
+    * which dominated J01 on the full DBLP file. The configured factory is therefore built once per
+    * thread; it is never shared between threads or tasks running concurrently.
+    */
+  private val factories: ThreadLocal[XMLInputFactory] =
+    ThreadLocal.withInitial(() => newFactory())
+
+  /** The calling thread's configured factory. */
+  private[hadoop] def factory: XMLInputFactory = factories.get()
 
   /** Decodes record bytes strictly: a byte sequence that is malformed or unmappable in the
     * declared `charset` is a fatal error (XML 1.0 §4.3.3), never replaced by U+FFFD. `Left` holds
@@ -100,7 +112,7 @@ object DblpRecordParser:
       .toMap
 
   private def read(xml: String): DblpRawRecord =
-    val r = newFactory().createXMLStreamReader(new StringReader(xml))
+    val r = factory.createXMLStreamReader(new StringReader(xml))
     try
       // Root element.
       while r.hasNext && r.next() != XMLStreamConstants.START_ELEMENT do ()

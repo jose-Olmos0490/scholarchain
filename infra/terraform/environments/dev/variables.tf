@@ -3,9 +3,13 @@
 # ---------------------------------------------------------------------------
 
 variable "aws_region" {
-  description = "AWS Region."
+  description = "AWS Region. Required, no default: the plan and cleanup scripts pass the resolved Region, and terraform.tfvars may set it."
   type        = string
-  default     = "us-east-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]$", var.aws_region))
+    error_message = "aws_region must be a Region name such as us-east-2."
+  }
 }
 
 variable "aws_account_id" {
@@ -185,6 +189,28 @@ variable "emr_scaling_max_units" {
 variable "emr_idle_timeout_seconds" {
   type    = number
   default = 3600
+}
+
+variable "emr_step_timeout_seconds" {
+  description = "Hard limit for EACH pipeline step (Hadoop, then Spark) in the Step Functions state machine."
+  type        = number
+  default     = 7200
+
+  validation {
+    condition     = var.emr_step_timeout_seconds >= 600 && var.emr_step_timeout_seconds <= 43200
+    error_message = "emr_step_timeout_seconds must be 600..43200."
+  }
+}
+
+variable "emr_applications" {
+  description = "Applications requested for the EMR cluster. Check them against `aws emr describe-release-label` for emr_release_label before the first apply (README, Real-data run)."
+  type        = list(string)
+  default     = ["Hadoop", "Spark"]
+
+  validation {
+    condition     = contains(var.emr_applications, "Spark")
+    error_message = "emr_applications must include Spark."
+  }
 }
 
 variable "pipeline_environment" {

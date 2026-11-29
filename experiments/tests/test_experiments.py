@@ -75,7 +75,7 @@ def approval_form_problems(doc):
 
 class ManifestTest(unittest.TestCase):
     def test_one_manifest_per_experiment_with_the_required_fields(self):
-        self.assertEqual([load(n)["id"] for n in NAMES], list("ABCDEF"))
+        self.assertEqual([load(n)["id"] for n in NAMES], ["A", "A-spark", "B", "C", "C2", "D", "E", "F"])
         for name in NAMES:
             doc = load(name)
             for key in ("purpose", "dataset_snapshot", "commit_sha", "resource_bounds", "cost_cap_usd",
@@ -90,7 +90,8 @@ class ManifestTest(unittest.TestCase):
 
     def test_blocked_is_stated_and_b_and_f_are_blocked_f03(self):
         self.assertEqual({load(n)["id"]: load(n).get("blocked") for n in NAMES},
-                         {"A": False, "B": True, "C": False, "D": False, "E": False, "F": True})
+                         {"A": False, "A-spark": False, "B": True, "C": False, "C2": False, "D": False, "E": False,
+                          "F": True})
         # a BLOCKED precondition blocks as much as the flag does
         held = {load(n)["id"] for n in NAMES
                 if any(str(p).startswith("BLOCKED") for p in load(n).get("preconditions") or [])}
@@ -155,8 +156,9 @@ class ManifestTest(unittest.TestCase):
             self.assertEqual(calls["price_source"], "from memory, unverified")
             self.assertEqual(calls["expected_full_passes"], doc["resource_bounds"]["services"]["embedding-worker"]
                              ["max_tasks"])
-            # a put that fails does not fail the message, so every valid message can embed once
-            self.assertEqual(calls["put_failure_full_passes"], doc["queue"][valid])
+            # a failed embed or put keeps the message for redelivery (EmbeddingWorker.outcome), so with every put
+            # failing each valid message embeds on every receive until the worker dead-letters it
+            self.assertEqual(calls["put_failure_full_passes"], calls["redelivery_ceiling_full_passes"])
             self.assertEqual(calls["redelivery_ceiling_full_passes"],
                              doc["queue"][valid] * doc["resource_bounds"]["worker_dead_letter_max_receive_count"]
                              ["value"])
@@ -167,6 +169,67 @@ class ManifestTest(unittest.TestCase):
             self.assertAlmostEqual(estimate["put_failure_total_usd"], total, 6)
             self.assertIs(estimate["cap_covers_put_failure"], total <= doc["cost_cap_usd"])
             self.assertEqual(doc["cost_cap_usd"], 1.0)
+
+    def test_redelivery_model_matches_the_storage_and_service_source(self):
+        storage = "modules/storage/src/main/scala/scholarchain/storage/queue/"
+        self.assertIn("else Left(StorageError.Transient(operation, 1, summary))", read(storage + "EmbeddingWork.scala"))
+        self.assertIn("m.receiveCount >= settings.maxReceiveCount", read(storage + "WorkConsumer.scala"))
+        received = int(re.search(r"maxReceiveCount = (\d+)",
+                                 read("modules/services/src/main/resources/scholarchain-services.conf")).group(1))
+        for name in ("C-embedding-backlog.yaml", "C2-embedding-backlog-voyage.yaml", "F-poison-message.yaml"):
+            doc = load(name)
+            self.assertEqual(doc["resource_bounds"]["worker_dead_letter_max_receive_count"]["value"], received, name)
+            self.assertIn("f31888c", " ".join(doc["preconditions"]), name)
+
+    def test_c2_holds_ten_thousand_vectors_and_a_cap_over_the_redelivery_ceiling(self):
+        doc = load("C2-embedding-backlog-voyage.yaml")
+        estimate, calls = doc["cost_estimate_usd"], doc["cost_estimate_usd"]["embedding"]
+        per_pass = calls["assumed_items"] * calls["assumed_tokens_per_item"] / 1000 * calls["usd_per_1000_input_tokens"]
+        self.assertGreaterEqual(calls["assumed_items"], 10000)
+        self.assertEqual((calls["model"], calls["usd_per_1000_input_tokens"]), ("voyage-4-lite", 0.00002))
+        passes = doc["queue"]["messages"] * doc["resource_bounds"]["worker_dead_letter_max_receive_count"]["value"]
+        self.assertEqual(calls["redelivery_ceiling_full_passes"], passes)
+        self.assertAlmostEqual(calls["redelivery_ceiling_usd"], passes * per_pass, 6)
+        self.assertAlmostEqual(calls["expected_usd"], calls["expected_full_passes"] * per_pass, 6)
+        self.assertAlmostEqual(estimate["worst_case"], estimate["infrastructure"] + calls["redelivery_ceiling_usd"], 6)
+        self.assertLessEqual(estimate["worst_case"], doc["cost_cap_usd"])
+        # more visible messages than the backlog step, so both workers start
+        self.assertGreater(doc["queue"]["messages"],
+                           doc["resource_bounds"]["worker_autoscaling"]["scale_out"]["backlog_step_threshold"])
+        self.assertEqual(doc["resource_bounds"]["embedding_worker_settings"]["put_vectors_batch_size"], 128)
+        self.assertRegex(read("infra/terraform/environments/dev/terraform.tfvars.example"), r"batch_size\s*=\s*128")
+        self.assertIn("SCHOLARCHAIN_STORAGE_PUT_VECTORS_BATCH_SIZE = tostring(var.voyage_settings.batch_size)",
+                      read("infra/terraform/environments/dev/main.tf"))
+
+    def test_a_is_one_manifest_per_stage_with_the_real_data_bounds(self):
+        hadoop, spark = load("A-emr-baseline.yaml"), load("A-emr-spark.yaml")
+        self.assertEqual((hadoop["stages"], spark["stages"]), ("hadoop", "spark"))
+        for key in ("dataset_snapshot", "dblp_subset", "resource_bounds", "limits"):
+            self.assertEqual(hadoop[key], spark[key], key)
+        self.assertEqual((hadoop["limits"]["max_duration_seconds"], hadoop["dblp_subset"]["max_works"]), (16200, 30000))
+        for doc in (hadoop, spark):
+            estimate, seconds = doc["cost_estimate_usd"], doc["limits"]["max_duration_seconds"]
+            # 1.20 USD/h is the unverified 5-node price of the tfvars example
+            self.assertAlmostEqual(estimate["worst_case"], seconds / 3600 * 1.20, 6)
+            self.assertGreater(seconds - 300, doc["resource_bounds"]["emr"]["step_timeout_seconds"])
+            self.assertEqual(doc["cost_cap_usd"], 6.0)
+            self.assertIn("PROPOSED", doc["cost_cap_status"])
+        self.assertNotIn("match decisions", " ".join(hadoop["preconditions"]))
+        self.assertIn("match decisions present", " ".join(spark["preconditions"]))
+        example = read("infra/terraform/environments/dev/terraform.tfvars.example")
+        emr = hadoop["resource_bounds"]["emr"]
+        for variable, key in (("emr_core_instance_count", "initial_core_nodes"),
+                              ("emr_scaling_min_units", "managed_scaling_min_units"),
+                              ("emr_scaling_max_units", "managed_scaling_max_units"),
+                              ("emr_idle_timeout_seconds", "idle_timeout_seconds"),
+                              ("emr_step_timeout_seconds", "step_timeout_seconds")):
+            found = re.search(r"^# %s\s*=\s*(\d+)" % variable, example, re.M)
+            self.assertEqual(int(found.group(1)), emr[key], variable)
+
+    def test_d_levels_and_request_bounds(self):
+        load_plan = load("D-query-load.yaml")["load"]
+        self.assertEqual(load_plan["levels"], [1, 5, 10, 25])
+        self.assertLessEqual(load_plan["requests_per_level"], 50)
 
     def test_d_and_e_carry_the_approved_caps(self):
         d, e = load("D-query-load.yaml"), load("E-retrieval-modes.yaml")
@@ -201,7 +264,8 @@ class ManifestTest(unittest.TestCase):
                 self.assertEqual(
                     (values["cpu_units"], values["memory_mib"], values["min_tasks"], values["max_tasks"]),
                     tuple(int(found[k]) for k in ("cpu", "memory", "min_capacity", "max_capacity")))
-            if "emr" in bounds:
+            # the A manifests follow the real-data tfvars block, not these defaults (own test)
+            if "emr" in bounds and not name.startswith("A-"):
                 default = lambda var: re.search(r'variable "%s" \{.*?default\s*=\s*(\w+)' % var, variables, re.S).group(1)
                 self.assertEqual(bounds["emr"]["managed_scaling_max_units"], int(default("emr_scaling_max_units")))
                 self.assertEqual(bounds["emr"]["managed_scaling_min_units"], int(default("emr_scaling_min_units")))

@@ -7,11 +7,18 @@
 # scripts/run-experiment.sh refuses an unapproved or blocked manifest for runner: pipeline too.
 # NOT GATED: running scripts/run-bounded-pipeline.sh directly reads no manifest, so neither
 # approval nor `blocked` applies there (owner of that script: infra-engineer).
+# Phase 16c: the EMR run is TWO manifests, one per execution, each approved separately:
+#   1. A-emr-baseline.yaml (stages: hadoop)
+#   2. the human runs entity resolution off the cluster
+#   3. A-emr-spark.yaml (stages: spark), same commit and same cluster
+# Approve and commit BOTH before step 1: a later commit changes the SHA that keys the S3 prefixes.
+# Run each through the runner (run-bounded-pipeline.sh called directly skips approval and records no experiment):
+#   scripts/run-experiment.sh --env dev --manifest experiments/manifests/<this file>
 id: A
 name: A-emr-baseline
 priority: 4
-purpose: 'Hadoop and Spark baseline on the bounded corpus at minimum EMR capacity: duration, capacity over time,
-  failures, cost.'
+purpose: 'Experiment A, part 1 of 2 (Hadoop only): duration, capacity over time, failures and cost of the Hadoop step on
+  the bounded real DBLP corpus at minimum EMR capacity.'
 approval:
   status: PENDING_HUMAN_APPROVAL
   approved_by: null
@@ -27,46 +34,89 @@ identity:
     dedicated experiment role is created. The permissions of that user are not verified in this repository'
 dataset_snapshot:
   dblp: '2026-11-01'
-  openalex: '2026-10-14'
-  orcid: '2026-10-13'
-  crossref: UNDETERMINED (dataset-manifest.yaml holds ${RETRIEVAL_DATE})
-  raw_bucket_contents: 'UNDETERMINED: no record shows what is staged under the cloud raw bucket'
-  source: datasets/dataset-manifest.yaml
+  openalex:
+  - '2026-10-14'
+  - '2026-11-20'
+  orcid: '2026-11-20'
+  crossref: '2026-11-20'
+  raw_bucket_contents: 'not verified: the human lists the raw bucket before staging (README, Real-data run, step 0)'
+  enrichment_scope: 'OpenAlex, ORCID and Crossref are the committed samples, not full snapshots (human decision, Phase 16c)'
+  source: Phase 16c work order; infra/terraform/README.md (Real-data run); datasets/dataset-manifest.yaml
+dblp_subset:
+  max_works: 30000
+  approved_values: 'cap 100000, fallback 30000 (human decision, Phase 16c)'
+  record_types: article,inproceedings
+  years: 2000-2025
+  why_fallback: 'local rehearsal on the 7.6 GiB machine: Hadoop completed at 100000 (6482 s) and at 30000 (5024 s), and
+    entity resolution then ran out of memory at both. After a memory fix, entity resolution completed at 30000 with a 6g
+    heap (787,738 pairs; target/pipeline-local/real-2026-11-cap30k/er/run_id=*/summary.json). Entity resolution at 100000
+    has not been rehearsed with the fix, and the Spark stage has not yet completed on real data. Times, out-of-memory
+    results and heap size are from the Phase 16c work order'
+  must_match: 'DBLP_SUBSET_MAX_WORKS in pipeline_environment of infra/terraform/environments/dev/terraform.tfvars must be
+    "30000" before the plan, as in the real-data block of terraform.tfvars.example. To run 100000 instead, change max_works
+    here AND in the other A manifest AND in terraform.tfvars before approval. No code checks that they agree: the cap
+    reaches the cluster only through Terraform'
 runner: pipeline
+stages: hadoop
 args: []
 limits:
-  max_duration_seconds: 7200
+  max_duration_seconds: 16200
   emr_max_nodes: 4
 resource_bounds:
   emr:
     primary_nodes: 1
-    initial_core_nodes: 2
+    initial_core_nodes: 1
     managed_scaling_unit_type: Instances
-    managed_scaling_min_units: 2
+    managed_scaling_min_units: 1
     managed_scaling_max_units: 4
     max_core_units: 4
     instance_type: m5.xlarge
-    idle_timeout_seconds: 3600
-    step_timeout_seconds: 7200
+    idle_timeout_seconds: 14400
+    step_timeout_seconds: 14400
     enable_emr_default: false
-    source: infra/terraform/environments/dev/variables.tf:92,170-188; infra/terraform/modules/emr/variables.tf:55-91;
-      infra/terraform/modules/emr/main.tf:126-129; infra/terraform/modules/pipeline/variables.tf:25
+    source: 'infra/terraform/environments/dev/terraform.tfvars.example (real-data block: emr_core_instance_count,
+      emr_scaling_min_units, emr_scaling_max_units, emr_idle_timeout_seconds, emr_step_timeout_seconds; these are not
+      the variables.tf defaults); infra/terraform/environments/dev/variables.tf:174-204;
+      infra/terraform/modules/emr/main.tf:105-132; infra/terraform/modules/emr/variables.tf:55-63'
+    caveat: the git-ignored terraform.tfvars decides the deployed values and was not read
   emr_max_nodes_note: 4 managed-scaling instance units (core and task) plus 1 primary node
 cost_estimate_usd:
-  incremental: 1.2
-  worst_case: 3.6
-cost_cap_usd: 4.0
+  incremental: 2.4
+  worst_case: 5.4
+  idle_gap_forgotten_cluster_usd: 4.8
+  whole_window_planning_usd: 9.6
+  every_limit_usd: 19.2
+  note: 'UNVERIFIED list prices from memory (terraform.tfvars.example): about 0.48 USD/h at 2 nodes, 1.20 USD/h at 5
+    nodes. All figures below are at 5 nodes. incremental: about 2 h. worst_case: the 16200 s (4.5 h) limit. Not in
+    worst_case: the idle cluster during entity resolution and a forgotten cluster (4 h idle, 1.92 USD at 2 nodes, 4.8 at
+    5). whole_window_planning_usd (8 h, both A manifests together) is the figure to compare with the budget; do not add
+    the two manifests. It is below two worst cases (10.8). every_limit_usd (16 h: Hadoop step 4 h, idle gap 4 h, Spark
+    step 4 h, forgotten idle 4 h) is not a hard cap: auto-termination counts only idle time. NAT, ALB, Neptune, Fargate,
+    S3 and data transfer are not included. No code enforces any cap'
+# PROPOSED CAP, REQUIRES THE HUMAN'S APPROVAL: raised from 4.0 to 6.0 because worst_case is 5.4. Approving this
+# manifest approves this cap; to reject it, do not approve.
+cost_cap_usd: 6.0
+cost_cap_status: 'PROPOSED (was 4.0): requires the human approval of this manifest'
 stop_conditions:
-- 7200 s hard timeout by run-experiment.sh (inner wait 6900 s stops the Step Functions execution)
-- 7200 s per-step timeout in the state machine; no retry
+- '16200 s hard timeout by run-experiment.sh; it covers packaging, jar upload and the step. The inner wait (15900 s of
+  polling) stops the Step Functions execution. If packaging is slow the outer limit fires first and the runner trap stops
+  the execution'
+- 14400 s step timeout in the state machine; no retry
+- 'the execution does not end SUCCEEDED: do not run entity resolution or the Spark manifest. The failed run is retained;
+  a rerun needs a new commit (the output prefix is keyed by the SHA) and a new approval'
 preconditions:
-- human applies Terraform with enable_emr=true (human-only)
-- raw input staged and its snapshot recorded
-- entity-resolution match decisions present for the Spark step
-- required pipeline_environment keys set
+- 'the infra patch for cloud stage selection in the pipeline runner is applied in the working tree and only needs the
+  human commit (without it the experiment runner refuses a single stage)'
+- both A manifests approved and committed before the first execution; clean tree; SCHOLARCHAIN_APPROVED_ENVS lists dev
+- human applies Terraform with enable_emr=true (human-only), after the EMR release check of the README
+- 'terraform.tfvars carries the real-data block (all pipeline_environment keys) with the bounds of resource_bounds.emr and
+  DBLP_SUBSET_MAX_WORKS equal to dblp_subset.max_works; git_sha is the short SHA of the commit being run'
+- 'raw input staged with scripts/stage-raw.sh (human only) for exactly the snapshots of dataset_snapshot, and no other
+  file under the dataset prefixes of the raw bucket'
+- no object yet under hadoop/<sha>/ or er/<sha>/ in the curated bucket
 collect:
   pre_seconds: 300
-  post_seconds: 3900
+  post_seconds: 900
   deployed_services: []
 metrics:
 - id: emr_nodes_total_requested

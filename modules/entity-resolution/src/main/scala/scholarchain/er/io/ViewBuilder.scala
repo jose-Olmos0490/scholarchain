@@ -177,8 +177,15 @@ object ViewBuilder:
   /** Pairs to decide: every Phase 4 match candidate, plus every pair inside an exact-identifier
     * group that blocking did not already produce. One pair per (entity type, left, right);
     * sorted by entity type, then refs.
+    *
+    * `inPartition(kind, leftRef)` restricts the exact-identifier groups to one partition of the
+    * pairs ([[CandidateSpill]]); `d.candidates` must then hold only that partition's candidates.
     */
-  def pairs(d: Phase4Data, views: Map[String, EntityView]): (Vector[PairInput], PairStats) =
+  def pairs(
+      d: Phase4Data,
+      views: Map[String, EntityView],
+      inPartition: (MatchEntityType, String) => Boolean = (_, _) => true
+  ): (Vector[PairInput], PairStats) =
     var unknown = 0
     var sameWork = 0
     type Key = (MatchEntityType, String, String)
@@ -214,33 +221,34 @@ object ViewBuilder:
       do
         val (a, b) = ordered(refs(i), refs(j))
         val key = (kind, a, b)
-        byKey.get(key) match
-          case Some(existing) =>
-            byKey.update(key, existing.copy(exactOutcomes = existing.exactOutcomes :+ o))
-          case None =>
-            (views.get(a), views.get(b)) match
-              // Two mentions on one work are two people by construction; such a pair is kept
-              // only when the identifier group is a CONFLICT (one ID asserted for two authors).
-              case (Some(l: ResearcherView), Some(r: ResearcherView))
-                  if l.work.isDefined && l.work.map(_.ref) == r.work.map(_.ref) &&
-                    o.outcome != ExactIdOutcome.CONFLICT =>
-                sameWork += 1
-              case (Some(l), Some(r)) if l.kind == kind && r.kind == kind =>
-                exactOnly += 1
-                byKey.update(
-                  key,
-                  PairInput(
-                    candidateId = o.outcomeId,
-                    kind = kind,
-                    left = l,
-                    right = r,
-                    hadoopFeatures = Map.empty,
-                    hadoopFeatureVersion = None,
-                    exactOutcomes = Vector(o),
-                    snapshot = o.provenance.snapshot
+        if inPartition(kind, a) then
+          byKey.get(key) match
+            case Some(existing) =>
+              byKey.update(key, existing.copy(exactOutcomes = existing.exactOutcomes :+ o))
+            case None =>
+              (views.get(a), views.get(b)) match
+                // Two mentions on one work are two people by construction; such a pair is kept
+                // only when the identifier group is a CONFLICT (one ID asserted for two authors).
+                case (Some(l: ResearcherView), Some(r: ResearcherView))
+                    if l.work.isDefined && l.work.map(_.ref) == r.work.map(_.ref) &&
+                      o.outcome != ExactIdOutcome.CONFLICT =>
+                  sameWork += 1
+                case (Some(l), Some(r)) if l.kind == kind && r.kind == kind =>
+                  exactOnly += 1
+                  byKey.update(
+                    key,
+                    PairInput(
+                      candidateId = o.outcomeId,
+                      kind = kind,
+                      left = l,
+                      right = r,
+                      hadoopFeatures = Map.empty,
+                      hadoopFeatureVersion = None,
+                      exactOutcomes = Vector(o),
+                      snapshot = o.provenance.snapshot
+                    )
                   )
-                )
-              case _ => unknown += 1
+                case _ => unknown += 1
     }
     val sorted = byKey.values.toVector.sortBy(p => (p.kind.toString, p.left.ref, p.right.ref))
     (sorted, PairStats(fromCandidates, exactOnly, unknown, sameWork))

@@ -31,7 +31,12 @@ Exit status 0 only when:
     at most 5 real-person sample records;
   - the OpenAlex sample policy is recorded (human decision 2026-11-19):
     sample_policy.strip_key is abstract_inverted_index, with decided_by
-    and a reason, and every OpenAlex sample's transformation names it.
+    and a reason, and every OpenAlex sample's transformation names it;
+  - when any dataset has real_data_run_snapshots, every selected dataset
+    does; each entry has a YYYY-MM-DD snapshot label and files whose sha256
+    equals SHA256SUMS (committed samples) or integrity.sha256 (the full
+    download); a date in a data file name equals the label; a sample with
+    no date in its name is labelled with its retrieved_at date.
 Prints every UNVERIFIED field so reviewers see them in one place.
 """
 
@@ -294,6 +299,44 @@ def check_openalex_policy(ds):
     return errs
 
 
+def check_run_snapshots(selected, datasets, sums):
+    """The raw-zone snapshot labels of a real-data run must agree with the
+    files they label. datasets.<name>.snapshot (the full source) is separate."""
+    entries = {n: datasets[n] for n in selected if isinstance(datasets.get(n), dict)}
+    if not any("real_data_run_snapshots" in d for d in entries.values()):
+        return []
+    errs = []
+    for name, ds in entries.items():
+        runs = ds.get("real_data_run_snapshots")
+        if not isinstance(runs, list) or not runs:
+            errs.append(f"{name}: real_data_run_snapshots must be a non-empty list")
+            continue
+        samples = {s.get("path"): s for s in ds.get("samples") or [] if isinstance(s, dict)}
+        for i, entry in enumerate(runs):
+            tag = f"{name}.real_data_run_snapshots[{i}]"
+            label = entry.get("snapshot") if isinstance(entry, dict) else None
+            if not isinstance(label, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", label):
+                errs.append(f"{tag}: snapshot must be a YYYY-MM-DD string")
+                continue
+            if not entry.get("files"):
+                errs.append(f"{tag}: files must be a non-empty list")
+            for item in entry.get("files") or []:
+                fname = str(item.get("name"))
+                rel = f"{name}/{fname}"
+                sample = samples.get(rel)
+                want = sums.get(rel) if sample else (ds.get("integrity") or {}).get("sha256")
+                if want is None or item.get("sha256") != want:
+                    errs.append(f"{tag}: {fname} sha256 does not match its recorded checksum")
+                if fname.endswith(".dtd"):  # the DTD keeps its own release date
+                    continue
+                dated = re.search(r"\d{4}-\d{2}-\d{2}", fname)
+                if dated and dated.group(0) != label:
+                    errs.append(f"{tag}: {fname} carries a date other than snapshot {label}")
+                elif not dated and sample and str(sample.get("retrieved_at"))[:10] != label:
+                    errs.append(f"{tag}: snapshot {label} is not the retrieved_at date of {fname}")
+    return errs
+
+
 def main():
     manifest_path, samples_dir = sys.argv[1], sys.argv[2]
     errors = []
@@ -409,6 +452,7 @@ def main():
     errors.extend(check_dblp_subset(datasets.get("dblp")))
     errors.extend(check_orcid_policy(datasets.get("orcid")))
     errors.extend(check_openalex_policy(datasets.get("openalex")))
+    errors.extend(check_run_snapshots(selected, datasets, sums))
 
     for rel in sorted(set(sums) - described):
         errors.append(f"sample {rel} is in SHA256SUMS but has no manifest samples[] entry")

@@ -83,6 +83,7 @@ Bedrock is not authorized for the account; the instructor approved the Anthropic
 | IAM, embedding-worker | With `voyage`: `GetSecretValue` on the Voyage secret, and key decrypt through Secrets Manager for that secret only. |
 | IAM, graph-evidence-api | No provider secret and no model. |
 | Network | No rule changed. The services security group already allows egress on 443 to `0.0.0.0/0` through the NAT gateway; it is not limited to the provider hosts. |
+| Put batch | With `voyage`, the embedding worker gets `SCHOLARCHAIN_STORAGE_PUT_VECTORS_BATCH_SIZE` from `voyage_settings.batch_size` (128), the same value as the Voyage batch size, so one put batch is one Voyage request. With `bedrock` it is not set (code default 500). |
 | Embedding identity | With `voyage`, `EMBEDDING_MODEL_ID` and `EMBEDDING_MODEL_VERSION` come from the `voyage_*` variables. Index names stay `-v1` (no vector had been written). Changing the model after vectors exist needs new index versions. |
 | Cost | Provider charges are outside AWS Budgets and no code caps them; they are tracked by hand. |
 
@@ -100,6 +101,215 @@ set the JVM property `jdk.httpclient.HttpClient.log`: it can print key headers.
 Rollback: task definition revisions older than this change call Bedrock, and after an apply
 with the external providers the task roles no longer have Bedrock rights.
 
+## Real-data run
+
+`aws_region` has no default; the plan script passes the resolved Region.
+
+### S3 raw layout the pipeline reads
+
+The state machine passes `--input-root s3://<raw bucket>/` to `PipelineDriver`. The driver
+(`modules/hadoop`, `driver/PipelineDriver.scala`, `discoverInputs`) lists that root
+recursively and takes **every** matching file:
+
+```text
+s3://scholarchain-<env>-raw-<account>-<region>/
+  dblp/snapshot=2026-11-01/dblp-2026-11-01.xml.gz
+  dblp/snapshot=2026-11-01/dblp-2023-06-28.dtd     (path set by SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH)
+  openalex/snapshot=<date>/*.jsonl[.gz|.bz2]
+  orcid/snapshot=<date>/*.xml[.gz|.bz2]
+  crossref/snapshot=<date>/*.jsonl[.gz|.bz2]
+  <any of the above>.sha256                        (ignored by the driver)
+```
+
+| Rule | Behaviour of the code |
+|---|---|
+| Dataset | The first path segment: `dblp`, `openalex`, `orcid`, `crossref`. A file directly under the root is ignored. |
+| Kind | From the file name. `dblp` and `orcid`: XML suffixes. `openalex` and `crossref`: JSON Lines suffixes; an OpenAlex name containing `author` is read as authors, else works. Anything else is silently ignored. |
+| Snapshot label | The `snapshot=<label>` segment (else a date in the file name, else a hash). |
+| DBLP | Exactly one distinct DBLP snapshot, or the run fails. Two XML files under one snapshot are both read. |
+
+`scripts/stage-raw.sh` (**human only**) puts verified files into this layout: one dataset and
+one snapshot date per call; local sha256 checked against `<file>.sha256` or
+`datasets/samples/SHA256SUMS`; upload with an S3 SHA-256 checksum and `--if-none-match '*'`
+(never overwrites); a `.sha256` object beside each file and a record under `build/`.
+`--dry-run` makes no AWS call. Files for this run:
+
+| Dataset | `--snapshot` | Files |
+|---|---|---|
+| dblp | 2026-11-01 | `~/sc-raw/dblp/dblp-2026-11-01.xml.gz`, `datasets/samples/dblp/dblp-2023-06-28.dtd` |
+| openalex | 2026-10-14 | the two `openalex-*-snapshot-2026-10-14-excerpt.jsonl` samples |
+| openalex | 2026-11-20 | `openalex-works-api-linked.jsonl` (live API sample retrieved 2026-11-20) |
+| orcid | 2026-11-20 | `orcid-0000-0002-1825-0097-record.xml` (API sample retrieved 2026-11-20, not the Public Data File) |
+| crossref | 2026-11-20 | `crossref-works-api-linked.jsonl` (retrieved 2026-11-20) |
+
+Do not stage the DBLP excerpt next to the full file. Check what the raw bucket already holds
+before the run: the driver reads all of it.
+
+### Stage selection
+
+The state machine reads one optional input field, `stage`:
+
+| Execution input | Steps that run |
+|---|---|
+| no `stage` field | Hadoop, then Spark |
+| `"stage": "hadoop"` | Hadoop only; the execution succeeds when the step succeeds |
+| `"stage": "spark"` | Spark only |
+| any other value | none; the execution fails with `UnknownStage` |
+
+`scripts/run-bounded-pipeline.sh --env dev --stages hadoop|spark` sends it, and the run record
+(`build/pipeline-run-dev-run-<sha>-<stamp>.json`, field `stages`) lists the requested stages. A
+manifest of `scripts/run-experiment.sh` selects them with the key `stages`. In the human window,
+go through `run-experiment.sh` (below): a direct call of the pipeline script checks no manifest
+approval and writes no experiment record.
+
+### Before the cluster is created: EMR release check (read-only)
+
+```bash
+aws emr describe-release-label --release-label emr-spark-8.1.0 --region us-east-2
+```
+
+The public release page for `emr-spark-8.1.0` lists these applications: AmazonCloudWatchAgent,
+Delta, Hudi, Iceberg, JupyterEnterpriseGateway, Livy, Spark. **Hadoop is not in that list**,
+while the cluster requests `["Hadoop", "Spark"]` by default. Read `Applications[].Name` in the
+output:
+
+| Result | Action |
+|---|---|
+| `Hadoop` listed | Keep the default. |
+| `Hadoop` not listed, `Spark` listed | Set `emr_applications = ["Spark"]` in `terraform.tfvars`, then plan and review. The same page lists Hadoop Java versions and Hadoop configuration classifications, so the Hadoop libraries appear to ship with the release; that `hadoop jar` works on such a cluster is **unverified**. The first Hadoop execution proves it: if it fails for that reason, remove the cluster. |
+| Label unknown | Stop. Run `aws emr list-release-labels --region us-east-2`. Another release can mean another Spark version, which is a build change (`build-engineer`), not a tfvars edit. |
+
+### The human window: Hadoop, entity resolution, Spark
+
+Entity resolution has no EMR step and no cluster entry point. All parts use **one commit**:
+output prefixes are keyed by its short SHA, which `terraform.tfvars` also holds. Commit
+everything first; a later commit changes the SHA. Run from the repository root.
+
+**Before planning:** both A manifests (`experiments/manifests/A-emr-baseline.yaml`, Hadoop, and
+`experiments/manifests/A-emr-spark.yaml`, Spark) must be **approved by the human and committed**.
+Their `dblp_subset.max_works` and `resource_bounds` must match `terraform.tfvars`, and
+`limits.max_duration_seconds` must exceed `emr_step_timeout_seconds` plus packaging and upload
+time (16200 suggested for 14400): the run is stopped at that limit. `run-experiment.sh` also needs
+a clean tree and `SCHOLARCHAIN_APPROVED_ENVS` listing `dev`; add `--profile <name>` if the default
+credentials are not the intended ones.
+
+**DBLP cap.** 100000 works is the primary decision. 30000, the approved fallback, is in force
+(`DBLP_SUBSET_MAX_WORKS = "30000"`) because entity resolution ran out of memory locally at both
+caps; a fix is in progress. Commit the fix before planning, and rehearse part 2 with it first.
+
+**Duration.** The local rehearsal measured Hadoop at 6482 s (100000 works) and 5024 s (30000).
+One mapper reads the single gzip DBLP file and dominates, so a larger cluster does not shorten
+it. The real-data block sets `emr_step_timeout_seconds = 14400`; EMR durations are unmeasured.
+
+```bash
+export AWS_REGION=us-east-2
+SHA="$(git rev-parse --short HEAD)"
+ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+RAW="scholarchain-dev-raw-$ACCOUNT-us-east-2"
+CURATED="scholarchain-dev-curated-$ACCOUNT-us-east-2"
+```
+
+**0. Check what is already there (read-only), before staging.** The driver reads every matching
+file in the raw bucket, including files from earlier phases.
+
+```bash
+aws s3api list-objects-v2 --bucket "$RAW" --query 'Contents[].[Key,Size,LastModified]' --output text
+aws s3 ls "s3://$CURATED/hadoop/$SHA/"   # expect no output (exit code 1 on an empty prefix)
+aws s3 ls "s3://$CURATED/er/$SHA/"       # expect no output
+```
+
+The only acceptable keys under `dblp/`, `openalex/`, `orcid/`, `crossref/` are those of the table
+above (and their `.sha256` objects). A second DBLP snapshot fails the run; a second DBLP XML in
+the same snapshot, or an extra file of another dataset, is silently read. The script cannot narrow
+the input root. If there is anything else, stop: moving or deleting it is a human data decision.
+`stage-raw.sh` also refuses a key that already exists; do not re-stage a file that is already
+there with the expected `.sha256`.
+
+**1. Stage, create the cluster, run Hadoop.** If the raw bucket already exists from an earlier
+deployment, stage before the cluster is created, so the cluster does not wait for the uploads.
+
+```bash
+scripts/stage-raw.sh --env dev --dataset dblp --snapshot 2026-11-01 \
+  --file ~/sc-raw/dblp/dblp-2026-11-01.xml.gz --file datasets/samples/dblp/dblp-2023-06-28.dtd
+scripts/stage-raw.sh --env dev --dataset openalex --snapshot 2026-10-14 \
+  --file datasets/samples/openalex/openalex-works-snapshot-2026-10-14-excerpt.jsonl \
+  --file datasets/samples/openalex/openalex-authors-snapshot-2026-10-14-excerpt.jsonl
+scripts/stage-raw.sh --env dev --dataset openalex --snapshot 2026-11-20 \
+  --file datasets/samples/openalex/openalex-works-api-linked.jsonl
+scripts/stage-raw.sh --env dev --dataset orcid --snapshot 2026-11-20 \
+  --file datasets/samples/orcid/orcid-0000-0002-1825-0097-record.xml
+scripts/stage-raw.sh --env dev --dataset crossref --snapshot 2026-11-20 \
+  --file datasets/samples/crossref/crossref-works-api-linked.jsonl
+```
+
+Then plan with `enable_emr = true` and the real-data block, review, and create the cluster by the
+human steps of "How to use". Then:
+
+```bash
+scripts/run-experiment.sh --env dev --manifest experiments/manifests/A-emr-baseline.yaml
+```
+
+Go on only if the execution `SUCCEEDED`. Keep both records: `build/experiment-A-emr-baseline-*.json`
+and `build/pipeline-run-dev-*.json`.
+
+**2. Entity resolution off the cluster** (same commit, adjudicator `off`: no model call). The
+cluster is idle and billed during this part.
+
+```bash
+ER_WORK="$HOME/sc-er/$SHA"            # outside the repository, no spaces in the path
+mkdir -p "$ER_WORK/hadoop"
+aws s3 sync "s3://$CURATED/hadoop/$SHA/" "$ER_WORK/hadoop/" --only-show-errors
+
+DECIDED_AT="$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
+env $(grep -v '^#' modules/entity-resolution/config/er-v1-thresholds.properties | xargs) \
+  SCHOLARCHAIN_ENV=dev SCHOLARCHAIN_LLM_PROVIDER=bedrock \
+  SYNTHESIS_MODEL_ID=unused-adjudicator-off VERIFICATION_MODEL_ID=unused-adjudicator-off \
+  sbt -batch -J-Xmx4g "entityResolution/runMain scholarchain.er.run.ResolveSample --hadoop-root $ER_WORK/hadoop --output-root $ER_WORK/er --adjudicator off --decided-at $DECIDED_AT --er-policy-properties modules/entity-resolution/config/er-v1-thresholds.properties"
+```
+
+The LLM provider values are unused placeholders that the configuration loader requires. If the
+tool reports several Hadoop runs under the root, add `--hadoop-run-id <64 hex>` (the Hadoop step
+log prints `run ID run:<hex>`).
+
+Record the ER run ID. Spark records only the directory name `run`, not this ID:
+
+```bash
+ER_RUN_DIR="$(ls -d "$ER_WORK"/er/run_id=*)"   # must be exactly one directory
+echo "ER run ID: run:${ER_RUN_DIR##*run_id=}"
+mkdir -p build
+cp "$ER_RUN_DIR/summary.json" "build/er-summary-dev-$SHA.json"          # holds runId
+cp "$ER_RUN_DIR/run-manifest.json" "build/er-run-manifest-dev-$SHA.json"
+```
+
+Upload the run directory's **contents** to the configured `SCHOLARCHAIN_SPARK_MATCH_DECISIONS_DIR`:
+
+```bash
+aws s3 ls "s3://$CURATED/er/$SHA/run/"   # expect no output: never overwrite
+aws s3 cp "$ER_RUN_DIR/" "s3://$CURATED/er/$SHA/run/" --recursive --only-show-errors
+aws s3 ls "s3://$CURATED/er/$SHA/run/decisions/"
+# expect accepted.jsonl, conflict.jsonl, rejected.jsonl, unresolved.jsonl
+```
+
+**3. Spark, on the same cluster and commit.** First confirm the cluster is still there
+(`<cluster id>` is the Terraform output `emr_cluster_id`):
+
+```bash
+aws emr describe-cluster --cluster-id <cluster id> --query Cluster.Status.State --output text
+# expect WAITING
+scripts/run-experiment.sh --env dev --manifest experiments/manifests/A-emr-spark.yaml
+```
+
+**4. Remove the cluster** by the reviewed human path with `enable_emr = false`.
+
+**Idle auto-termination during the ER gap.** EMR counts the cluster as idle when it has no active
+YARN application and no pending step (and HDFS use is under 10%), so all of part 2 counts. Its
+duration on this data is unmeasured. Set `emr_idle_timeout_seconds = 14400` (4 h, in the
+real-data block); with 3600 the cluster can terminate before part 3. For a forgotten cluster the
+longer value costs up to 3 more hours: about 1.44 USD at 2 nodes, 3.60 USD if it stayed at 5
+(unverified list prices). If the cluster terminated anyway, the Hadoop output and the decisions
+are still in S3: plan again at the same commit and have the human create the cluster again
+(expected, unverified: a new cluster and an updated state machine), then run part 3 only.
+
 ## Decisions and trade-offs
 
 | Topic | Decision | Why / cost of the choice |
@@ -114,8 +324,8 @@ with the external providers the task roles no longer have Bedrock rights.
 | ALB ingress | `alb_ingress_cidrs`: required, no default | Validation rejects `0.0.0.0/0` and `::/0` in the environment and the network module. Set it to your own public IP /32 (`terraform.tfvars.example` shows `203.0.113.10/32`); `plan.sh` also accepts `--alb-ingress-cidr`. |
 | Fargate | query-api 1 vCPU/2 GB (1-3), graph-evidence-api 0.5/1 (1-2), embedding-worker 0.5/1 (0-2) | Bounded min/max, CPU target tracking for the APIs. The worker uses step scaling on SQS depth: +1 or +2 on visible messages, to 0 after 5 minutes with nothing visible or in flight. On-demand Fargate only. |
 | Rollout | Terraform owns the baseline task definition; `deploy.sh` registers revisions | `aws_ecs_service` ignores `task_definition` and `desired_count`; task definition revisions are never deregistered (`skip_destroy`) so rollback targets exist. |
-| EMR | 1 primary + 2 core (m5.xlarge), managed scaling 2-4, idle auto-termination 1 h, no task group | Spot was left out: a reclaimed node loses shuffle output and the steps have no restart story. |
-| Pipeline | Step Functions: Hadoop step then Spark step, 2 h timeout each, no retry | A re-run is a new run. Entity resolution is not an EMR step (no cluster entry point exists). |
+| EMR | Variable defaults: 1 primary + 2 core (m5.xlarge), managed scaling 2-4; the real-data block of `terraform.tfvars.example` uses 1 core, 1-4. Idle auto-termination 1 h by default (4 h in the real-data block), no task group | Spot was left out: a reclaimed node loses shuffle output and the steps have no restart story. |
+| Pipeline | Step Functions: Hadoop step then Spark step, or one of them by the input field `stage`; `emr_step_timeout_seconds` each (default 2 h, 4 h in the real-data block), no retry | A re-run is a new run. Entity resolution is not an EMR step (no cluster entry point exists). |
 | OpenSearch | **Not deployed.** The optional tier is not implemented in the code. | No cost, no resources. |
 
 ## Mismatches between the code and the infrastructure
@@ -168,7 +378,7 @@ below was checked against AWS: Neptune `engine_version` and parameter-group fami
 worker step-scaling behaviour from zero, and S3 Vectors quotas. They are
 variables; confirm before the first apply.
 
-## Estimated monthly cost (us-east-1, order of magnitude, unverified list prices)
+## Estimated monthly cost (us-east-2, order of magnitude, unverified list prices)
 
 | Item | Default | Approx. USD / month |
 |---|---|---|

@@ -1,12 +1,14 @@
 # Bounded pipeline: Hadoop ingestion step, then Spark graph step, on the existing EMR
-# cluster. The state machine is a thin sequencer; scripts/run-bounded-pipeline.sh
+# cluster. The optional execution input field "stage" selects one of them: absent runs
+# both, "hadoop" or "spark" runs only that step, any other value fails before a step. The state machine is a thin sequencer; scripts/run-bounded-pipeline.sh
 # builds the step argument lists (jar paths from the Git SHA, sample caps) and starts
 # it. Each step has a hard timeout, no retry (a rerun is a new run), and any failure
 # ends the execution in a Fail state.
 #
 # Entity resolution is NOT a step: the entity-resolution module has no cluster entry
 # point (ResolveSample is a local tool). The Spark job reads match decisions from the
-# configured matchDecisionsDir, so a human or a later phase must produce them first.
+# configured matchDecisionsDir, so the cloud run is: stage=hadoop, entity resolution off
+# the cluster, then stage=spark.
 
 locals {
   hadoop_step = {
@@ -25,7 +27,7 @@ locals {
     }
     TimeoutSeconds = var.step_timeout_seconds
     ResultPath     = "$.hadoopResult"
-    Next           = "SparkGraph"
+    Next           = "AfterHadoop"
     Catch = [{
       ErrorEquals = ["States.ALL"]
       ResultPath  = "$.error"
@@ -57,10 +59,40 @@ locals {
     }]
   }
 
+  # IsPresent comes first in every rule: comparing a missing field is a runtime error.
+  select_stages = {
+    Type = "Choice"
+    Choices = [
+      { Not = { Variable = "$.stage", IsPresent = true }, Next = "HadoopIngestion" },
+      { Variable = "$.stage", StringEquals = "hadoop", Next = "HadoopIngestion" },
+      { Variable = "$.stage", StringEquals = "spark", Next = "SparkGraph" },
+    ]
+    Default = "UnknownStage"
+  }
+
+  after_hadoop = {
+    Type = "Choice"
+    Choices = [{
+      And = [
+        { Variable = "$.stage", IsPresent = true },
+        { Variable = "$.stage", StringEquals = "hadoop" },
+      ]
+      Next = "PipelineSucceeded"
+    }]
+    Default = "SparkGraph"
+  }
+
   definition = {
-    Comment = "ScholarChain bounded pipeline (Hadoop then Spark)"
-    StartAt = "HadoopIngestion"
+    Comment = "ScholarChain bounded pipeline (Hadoop then Spark, or one selected stage)"
+    StartAt = "SelectStages"
     States = {
+      SelectStages = local.select_stages
+      AfterHadoop  = local.after_hadoop
+      UnknownStage = {
+        Type  = "Fail"
+        Error = "UnknownStage"
+        Cause = "The input field stage must be absent, hadoop or spark."
+      }
       HadoopIngestion   = local.hadoop_step
       SparkGraph        = local.spark_step
       PipelineSucceeded = { Type = "Succeed" }

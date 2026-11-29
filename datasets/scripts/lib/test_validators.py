@@ -30,6 +30,10 @@ Cases
                  that differs from domain-engineer's names each fail.
                  The two record_types cases and "start_year > end_year"
                  guard rules that existed before this change.
+  real-data run snapshots
+                 a label that disagrees with the file name or retrieval date,
+                 a checksum mismatch, a non-date label and a selected dataset
+                 without the block each fail.
 """
 
 import hashlib
@@ -98,6 +102,10 @@ class Tree:
                     s["sha256"] = sha256(self.path(rel))
                     s["bytes"] = os.path.getsize(self.path(rel))
                     s["records"] = min(s["records"], 50)
+            for entry in ds.get("real_data_run_snapshots") or []:
+                for item in entry["files"]:
+                    if rel.endswith("/" + item["name"]):
+                        item["sha256"] = sha256(self.path(rel))
         self.save_manifest(doc)
 
     def load_manifest(self):
@@ -332,8 +340,39 @@ DBLP_CASES = [
 ]
 
 
+def run_snapshot_mutate(name, mutate, needle):
+    """One mutation of a real_data_run_snapshots block must make
+    validate_manifest fail."""
+    def fn(t):
+        doc = t.load_manifest()
+        mutate(doc["datasets"])
+        t.save_manifest(doc)
+        expect(name, t.validate_manifest(), True, needle)
+    return fn
+
+
+def _run(datasets, name):
+    return datasets[name]["real_data_run_snapshots"][0]
+
+
+RUN_SNAPSHOT_CASES = [
+    ("R: ORCID sample labelled with the Public Data File date fails",
+     lambda d: _run(d, "orcid").update(snapshot="2026-10-13"), "is not the retrieved_at date"),
+    ("R: dated OpenAlex excerpt under another label fails",
+     lambda d: _run(d, "openalex").update(snapshot="2026-11-20"), "carries a date other than"),
+    ("R: DBLP full-file sha256 mismatch fails",
+     lambda d: _run(d, "dblp")["files"][0].update(sha256="0" * 64), "does not match its recorded checksum"),
+    ("R: placeholder label fails",
+     lambda d: _run(d, "crossref").update(snapshot="${RETRIEVAL_DATE}"), "must be a YYYY-MM-DD string"),
+    ("R: one dataset without run snapshots fails",
+     lambda d: d["crossref"].pop("real_data_run_snapshots"), "must be a non-empty list"),
+]
+
+
 def main():
     case(baseline)
+    for name, mutate, needle in RUN_SNAPSHOT_CASES:
+        case(run_snapshot_mutate(name, mutate, needle))
     for name, mutate, needle in DBLP_CASES:
         case(dblp_mutate(name, mutate, needle))
     case(cap_over)

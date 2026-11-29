@@ -81,13 +81,97 @@ serving_snapshot = ""
 # Principals allowed to assume the application-deployment role (scripts/deploy.sh).
 deployer_principal_arns = []
 
-# Core configuration keys with no code default that the EMR jobs need. Values are
-# application decisions (see modules/core reference.conf "Required keys"); examples:
-pipeline_environment = {
-  # SCHOLARCHAIN_HADOOP_NUM_REDUCERS            = "CHANGE_ME"
-  # SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH           = "CHANGE_ME"
-  # SCHOLARCHAIN_GRAPH_WINDOWS                  = "2000-2005,2006-2010,2011-2015,2016-2020,2021-2025"
-  # SCHOLARCHAIN_GRAPH_COAUTHOR_POLICY_VERSION  = "CHANGE_ME"
-  # SCHOLARCHAIN_ER_POLICY_VERSION              = "er-v1"
-  # ... remaining required keys as listed in modules/core/src/main/resources/reference.conf
-}
+# Core configuration keys with no code default that the EMR jobs need. The complete set,
+# with values, is in the "real-data run" block below.
+pipeline_environment = {}
+
+# ===========================================================================
+# REAL-DATA RUN (Phase 16c). Everything below is commented out.
+#
+# To use it in terraform.tfvars:
+#   1. set enable_emr = true above (do not add a second enable_emr line);
+#   2. DELETE the line "pipeline_environment = {}" above (a variable may be set only once);
+#   3. uncomment the settings below (not the prose);
+#   4. replace every <ACCOUNT_ID> and <GIT_SHA>. <GIT_SHA> is the SHORT SHA of the commit
+#      you plan and run from (git rev-parse --short HEAD). Do not commit in between: the
+#      pipeline script writes the Hadoop output under hadoop/<HEAD>/.
+#
+# Order and raw layout: infra/terraform/README.md, "Real-data run". Entity resolution is
+# NOT an EMR step: run the Hadoop stage, then entity resolution off the cluster, upload the
+# decisions to SCHOLARCHAIN_SPARK_MATCH_DECISIONS_DIR, then run the Spark stage.
+#
+# Capacity and time bounds (each is wired to a variable of variables.tf):
+# emr_core_instance_count  = 1    # plus 1 primary node; m5.xlarge (module default type)
+# emr_scaling_min_units    = 1    # instances, core only
+# emr_scaling_max_units    = 4    # human decision: no more than 4
+# emr_idle_timeout_seconds = 14400 # auto-termination after 4 h idle: covers the entity-resolution gap
+# emr_applications = ["Hadoop", "Spark"] # default; see README, EMR release check
+# emr_step_timeout_seconds = 14400 # 4 h per step; see the next lines
+# Measured in the local rehearsal: Hadoop 6482 s at 100000 works, 5024 s at 30000. One mapper
+# reads the single gzip DBLP file and dominates; more nodes do not shorten it. The times on EMR
+# are unmeasured. run-experiment.sh stops the run before this limit unless the manifest's
+# limits.max_duration_seconds is above it plus packaging and upload time (16200 suggested).
+#
+# COST ESTIMATE (prices UNVERIFIED: list prices from memory, not checked against AWS).
+# Assumed per m5.xlarge hour in us-east-2: EC2 0.192 + EMR fee 0.048 = 0.24 USD, EBS extra
+# and under 0.05 USD. Cluster only: 0.48 USD/h at the minimum (2 nodes), 1.20 USD/h at the
+# ceiling (5 nodes). Expected (4 to 8 h cluster lifetime: Hadoop about 1.5 to 2 h if EMR is
+# near the local rehearsal, then the entity-resolution gap and Spark, both unmeasured):
+# about 2 to 10 USD. Every limit used up at the ceiling (Hadoop 4 h + idle gap 4 h + Spark
+# 4 h + forgotten idle 4 h = 16 h): about 19.2 USD. That is not a hard cap: auto-termination
+# counts only IDLE time and a new execution restarts the clock. Remove the cluster when done.
+# Idle timeout 14400 instead of 3600: a forgotten idle cluster costs up to 3 h longer,
+# about 1.44 USD more at 2 nodes (3.60 USD if it stayed at 5 nodes).
+# Not included: Neptune, NAT gateway, ALB, Fargate (README cost table), S3 storage (under
+# 1 USD for this run), transfer of the Hadoop output to the machine running entity
+# resolution, and Anthropic or Voyage charges.
+#
+# pipeline_environment = {
+#   # --- DBLP subset (human decisions, Phase 16c). 100000 is the primary decision; 30000 is
+#   # --- the approved fallback and is in force because entity resolution ran out of memory
+#   # --- locally at both caps (fix in progress). Change it only together with
+#   # --- dblp_subset.max_works in both A manifests, before approval.
+#   DBLP_SUBSET_MAX_WORKS    = "30000"
+#   DBLP_SUBSET_RECORD_TYPES = "article,inproceedings"
+#   DBLP_SUBSET_START_YEAR   = "2000"
+#   DBLP_SUBSET_END_YEAR     = "2025"
+#
+#   # --- Hadoop. The other hadoop.* keys have defaults in reference.conf.
+#   SCHOLARCHAIN_HADOOP_NUM_REDUCERS  = "8" # assumption: not tuned; part of the run ID
+#   SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH = "s3://scholarchain-dev-raw-<ACCOUNT_ID>-us-east-2/dblp/snapshot=2026-11-01/dblp-2023-06-28.dtd"
+#
+#   # --- Graph and analytics. Windows: dev.conf. All other values: those of the local run,
+#   # --- modules/spark/config/local-run.properties.
+#   SCHOLARCHAIN_GRAPH_WINDOWS                     = "2000-2005,2006-2010,2011-2015,2016-2020,2021-2025"
+#   SCHOLARCHAIN_GRAPH_COAUTHOR_POLICY_VERSION     = "sc-coauthor-edge-policy-v1"
+#   SCHOLARCHAIN_GRAPH_INCLUDE_ALL_YEARS_WINDOW    = "true"
+#   SCHOLARCHAIN_GRAPH_REPRESENTATIVE_WORK_LIMIT   = "5"
+#   SCHOLARCHAIN_GRAPH_IDENTITY_VERSION            = "v1"
+#   SCHOLARCHAIN_GRAPH_IDENTITY_MAX_CLUSTER_SIZE   = "50"
+#   SCHOLARCHAIN_GRAPH_COMPONENTS_MAX_ITERATIONS   = "50"
+#   SCHOLARCHAIN_GRAPH_KCORE_MAX_ITERATIONS        = "100"
+#   SCHOLARCHAIN_GRAPH_PATHS_MAX_DEPTH             = "6"
+#   SCHOLARCHAIN_GRAPH_PATHS_SAMPLE_PAIR_COUNT     = "5"
+#   SCHOLARCHAIN_GRAPH_PATHS_SEED                  = "20261121"
+#   SCHOLARCHAIN_GRAPH_DIAMETER_SAMPLE_SOURCES     = "4"
+#   SCHOLARCHAIN_GRAPH_DIAMETER_SEED               = "20261122"
+#   SCHOLARCHAIN_GRAPH_DIAMETER_MIN_COMPONENT_SIZE = "3"
+#   SCHOLARCHAIN_GRAPH_SEMANTIC_TOP_ENTITY_LIMIT   = "5"
+#   SCHOLARCHAIN_GRAPH_SEMANTIC_MEMBER_LIMIT       = "10"
+#   SCHOLARCHAIN_COMMUNITY_ALGORITHM               = "label-propagation"
+#   SCHOLARCHAIN_COMMUNITY_MAX_ITERATIONS          = "30"
+#
+#   # --- Spark locations and execution.
+#   SCHOLARCHAIN_SPARK_HADOOP_INPUT_ROOT   = "s3://scholarchain-dev-curated-<ACCOUNT_ID>-us-east-2/hadoop/<GIT_SHA>/"
+#   SCHOLARCHAIN_SPARK_MATCH_DECISIONS_DIR = "s3://scholarchain-dev-curated-<ACCOUNT_ID>-us-east-2/er/<GIT_SHA>/run"
+#   SCHOLARCHAIN_SPARK_OUTPUT_ROOT         = "s3://scholarchain-dev-graph-<ACCOUNT_ID>-us-east-2/spark/<GIT_SHA>"
+#   SCHOLARCHAIN_SPARK_CHECKPOINT_DIR      = "hdfs:///scholarchain/checkpoints"
+#   SCHOLARCHAIN_SPARK_CHECKPOINT_INTERVAL = "3"
+#   SCHOLARCHAIN_SPARK_SHUFFLE_PARTITIONS  = "32" # assumption: 2 x the 16 core-node vCPU ceiling
+#
+#   # Optional, leave unset: SCHOLARCHAIN_SPARK_HADOOP_RUN_ID (needed only if the input
+#   # root holds more than one Hadoop run), SCHOLARCHAIN_GRAPH_PATHS_BENCHMARK_PAIRS.
+#   # Not read by the EMR jobs: SCHOLARCHAIN_ER_*, SCHOLARCHAIN_BRIDGE_*,
+#   # SCHOLARCHAIN_RETRIEVAL_*. main.tf already sets SCHOLARCHAIN_ENV, AWS_REGION,
+#   # SCHOLARCHAIN_AWS_ACCOUNT_ID and the bucket, Neptune and vector-index variables.
+# }

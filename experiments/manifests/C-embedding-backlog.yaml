@@ -10,10 +10,13 @@ name: C-embedding-backlog
 priority: 1
 purpose: 'Embedding backlog: observe the worker scale 0 -> 2 -> 0 on SQS backlog, with queue depth, task counts,
   throughput, retries and drain time.'
+# Phase 16c: reset to pending because the cost estimate and preconditions changed (finding N2). The earlier approval
+# (2026-11-25) covered the manifest of the commit that ran (6ce56c9); that run's evidence is unchanged.
+# C2-embedding-backlog-voyage.yaml is the Voyage backlog experiment.
 approval:
-  status: APPROVED
-  approved_by: Jose Olmos
-  approved_on: '2026-11-25'
+  status: PENDING_HUMAN_APPROVAL
+  approved_by: null
+  approved_on: null
 # Human ruling (phase 15): C runs on the existing staged ingestion run. F gets its own, later.
 blocked: false
 region: us-east-2
@@ -58,19 +61,19 @@ resource_bounds:
       max_tasks: 3
       cpu_units: 1024
       memory_mib: 2048
-      source: infra/terraform/environments/dev/variables.tf:210-216
+      source: infra/terraform/environments/dev/variables.tf:226-265
     graph-evidence-api:
       min_tasks: 1
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:217-223
+      source: infra/terraform/environments/dev/variables.tf:226-265
     embedding-worker:
       min_tasks: 0
       max_tasks: 2
       cpu_units: 512
       memory_mib: 1024
-      source: infra/terraform/environments/dev/variables.tf:224-230
+      source: infra/terraform/environments/dev/variables.tf:226-265
     caveat: repository defaults; the git-ignored terraform.tfvars may override them and was not read
   worker_autoscaling:
     policy_type: StepScaling
@@ -91,7 +94,7 @@ resource_bounds:
       target_tasks: 0
       cooldown_seconds: 300
     state: read from the repository source; whether it is deployed to the environment is not verified
-    source: infra/terraform/environments/dev/variables.tf:328-331; infra/terraform/modules/compute/main.tf:352-471;
+    source: infra/terraform/environments/dev/variables.tf:491-494; infra/terraform/modules/compute/main.tf:359-480;
       infra/terraform/modules/compute/variables.tf:98-102
   queue:
     visibility_timeout_seconds: 1800
@@ -112,16 +115,17 @@ cost_estimate_usd:
     price_source: from memory, unverified
     expected_full_passes: 2
     expected_usd: 0.01
-    put_failure_full_passes: 300
-    put_failure_usd: 1.5
+    put_failure_full_passes: 1500
+    put_failure_usd: 7.5
     redelivery_ceiling_full_passes: 1500
     redelivery_ceiling_usd: 7.5
-  put_failure_total_usd: 1.6
+  put_failure_total_usd: 7.6
   cap_covers_put_failure: false
   note: 'item and token counts are assumptions: no staged ingestion manifest is recorded. Expected: each of 2 workers
-    embeds every item once, then the rest skip as unchanged. If vectors are embedded but never written, every message
-    embeds again and 1.6 exceeds the cap; at 500 tokens per item the cap covers that case up to 300 items. The cap is
-    declared only: no code enforces it'
+    embeds every item once, then the rest skip as unchanged. Since commit f31888c an embed or put failure keeps the
+    message for redelivery up to maxReceiveCount 5, then the DLQ; if every put fails, each of 300 messages embeds on all
+    5 receives (1500 passes) and 7.6 exceeds the cap. Titan figures; the 16b default provider is Voyage. Do not approve a
+    rerun without lowering messages or raising the cap. The cap is declared only: no code enforces it'
 cost_cap_usd: 1.0
 stop_conditions:
 - 'precondition: work queue empty and worker desired/running/pending all 0, else nothing is sent'
@@ -136,6 +140,8 @@ stop_conditions:
 success_condition: 'at least one new SUCCEEDED vector-ingest put batch in the run ledger for SC_EMBEDDING_RUN_ID;
   otherwise status FAILED (NO_VECTORS_WRITTEN or WRITE_EVIDENCE_UNAVAILABLE)'
 preconditions:
+- 'the deployed embedding worker includes the redelivery change of commit f31888c (phase 16b): an embed or put failure
+  keeps the message for redelivery, and the 5th receive dead-letters it'
 - 'SC_DDB_TABLE_RUN_LEDGER names the run ledger table (read with dynamodb query)'
 - 'the staged ingestion run has items that are not yet in the vector index (human ruling: expected, because every vector
   was rejected before storage fix 55b0d3b; not verified): an already indexed run is skipped as unchanged, writes nothing

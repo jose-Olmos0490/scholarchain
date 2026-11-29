@@ -63,6 +63,37 @@ class DblpRecordParserSpec extends AnyFunSuite:
     )
   }
 
+  test("the XML factory is built once per thread, not once per record") {
+    val first = DblpRecordParser.factory
+    parse("""<article key="journals/x/F"><title>T</title><year>2001</year></article>""")
+    assert(DblpRecordParser.factory eq first)
+    var other: javax.xml.stream.XMLInputFactory = null
+    val t = new Thread(() => other = DblpRecordParser.factory)
+    t.start()
+    t.join()
+    assert(other != null && (other ne first), "a factory is never shared between threads")
+    assert(first.getProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD) == false)
+    assert(
+      first.getProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES) == false
+    )
+  }
+
+  test("a record parses the same after malformed and truncated records on the same thread") {
+    val good =
+      """<article key="journals/x/R"><author>A B</author><title>One <i>two</i></title><year>2001</year></article>"""
+    val expected = parse(good)
+    val broken = Vector(
+      """<article key="journals/x/B1"><title>Bad <i>nest</title></i></article>""",
+      """<article key="journals/x/B2"><title>cut off""",
+      """<article key="journals/x/B3"><title>T</title></article><article/>""",
+      ""
+    )
+    broken.foreach { xml =>
+      assert(DblpRecordParser.parseString(xml, entities).isLeft, xml)
+      assert(parse(good) == expected, s"after: $xml")
+    }
+  }
+
   test("Unicode survives: ISO-8859-1 bytes, numeric references and non-Latin letters") {
     val iso = """<article key="journals/x/G"><author>Ana G""" + "ó" +
       """mez</author><author>&#26446;&#20025;</author><title>T</title><year>2010</year></article>"""

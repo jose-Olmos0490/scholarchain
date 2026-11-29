@@ -1,0 +1,252 @@
+# Experiment C. Format: scripts/run-experiment.sh (name, runner, target, limits, args, metrics).
+# That script also reads approval, blocked, preconditions and environment (approval gate). Other
+# keys are ignored by it and read by load-tests/ and experiments/bin/.
+# A human must approve this file (approval block) and commit it before it runs.
+# To approve, the human (only) sets approval.status: APPROVED, approval.approved_by: their name,
+# approval.approved_on: 'YYYY-MM-DD', then commits. `blocked` must be the boolean false.
+# run-experiment.sh and the load tools refuse to run otherwise, invoked directly or not.
+id: C2
+name: C2-embedding-backlog-voyage
+priority: 1
+purpose: 'Embedding backlog with Voyage: one staged run of at least 10,000 vectors, sent as 8 identical work messages;
+  worker scale 0 -> 2 -> 0, queue depth, task counts, throughput, retries and drain time.'
+approval:
+  status: PENDING_HUMAN_APPROVAL
+  approved_by: null
+  approved_on: null
+blocked: false
+region: us-east-2
+environment: dev
+commit_sha: FILLED_AT_RUN_TIME (run record field commitSha)
+identity:
+  iam_user: CS441_Dev
+  aws_profile: cs441
+  risk: 'known least-privilege risk, accepted by human ruling (phase 15): experiments run as IAM user CS441_Dev and no
+    dedicated experiment role is created. The permissions of that user are not verified in this repository'
+dataset_snapshot:
+  dataset: dblp
+  date: '2026-11-01'
+  ingestion_run:
+    run_id: FILLED_BEFORE_APPROVAL
+    manifest_items: FILLED_BEFORE_APPROVAL
+    requirement: 'at least 10000 and at most 15000 items, none of them in the vector index yet'
+runner: load-test
+target: queue_scenario.py
+args:
+- --manifest
+- experiments/manifests/C2-embedding-backlog-voyage.yaml
+limits:
+  max_duration_seconds: 3600
+  ecs_max_tasks: 2
+  sqs_max_workers: 2
+resource_bounds:
+  services:
+    query-api:
+      min_tasks: 1
+      max_tasks: 3
+      cpu_units: 1024
+      memory_mib: 2048
+      source: infra/terraform/environments/dev/variables.tf:226-265
+    graph-evidence-api:
+      min_tasks: 1
+      max_tasks: 2
+      cpu_units: 512
+      memory_mib: 1024
+      source: infra/terraform/environments/dev/variables.tf:226-265
+    embedding-worker:
+      min_tasks: 0
+      max_tasks: 2
+      cpu_units: 512
+      memory_mib: 1024
+      source: infra/terraform/environments/dev/variables.tf:226-265
+    caveat: repository defaults; the git-ignored terraform.tfvars may override them and was not read
+  worker_autoscaling:
+    policy_type: StepScaling
+    scale_out:
+      metric: ApproximateNumberOfMessagesVisible, Maximum, 60 s period
+      alarm_threshold_messages: 1
+      evaluation_periods: 1
+      adjustment_type: ChangeInCapacity
+      add_one_task_when_visible: 1 to 5
+      add_two_tasks_when_visible: 6 or more
+      backlog_step_threshold: 5
+      cooldown_seconds: 60
+    scale_in:
+      metric: visible plus not-visible messages, Maximum, 60 s period
+      alarm_threshold_messages: 0
+      evaluation_periods: 5
+      adjustment_type: ExactCapacity
+      target_tasks: 0
+      cooldown_seconds: 300
+    state: read from the repository source; whether it is deployed to the environment is not verified
+    source: infra/terraform/environments/dev/variables.tf:491-494; infra/terraform/modules/compute/main.tf:359-480;
+      infra/terraform/modules/compute/variables.tf:98-102
+  queue:
+    visibility_timeout_seconds: 1800
+    redrive_max_receive_count: 10
+    source: infra/terraform/modules/messaging/variables.tf:9-18
+  worker_dead_letter_max_receive_count:
+    value: 5
+    source: modules/services/src/main/resources/scholarchain-services.conf (embeddingWorker.consumer)
+  embedding_worker_settings:
+    put_vectors_batch_size: 128
+    voyage_batch_size: 128
+    voyage_ingest_max_retries: 2
+    max_ingest_run_seconds: 900
+    source: infra/terraform/environments/dev/main.tf (worker_put_batch_env); terraform.tfvars.example (voyage_settings);
+      modules/services/src/main/resources/scholarchain-services.conf (embeddingWorker)
+cost_estimate_usd:
+  incremental: 0.4
+  infrastructure: 0.1
+  worst_case: 6.1
+  embedding:
+    model: voyage-4-lite
+    usd_per_1000_input_tokens: 0.00002
+    price_source: 'verified 2026-11-28 on the public page https://docs.voyageai.com/docs/pricing.md: 0.02 USD per million
+      tokens; first 200 million tokens free per account (remaining free balance not checked, not counted here)'
+    assumed_items: 15000
+    assumed_tokens_per_item: 500
+    expected_full_passes: 2
+    expected_usd: 0.3
+    redelivery_ceiling_full_passes: 40
+    redelivery_ceiling_usd: 6.0
+    client_retry_pessimistic_usd: 18.0
+  note: 'one full pass = 7.5 million tokens = 0.15 USD (the item count is the allowed maximum; tokens per item is an
+    assumption). worst_case: every put fails, so each of 8 messages embeds all items on all 5 receives.
+    client_retry_pessimistic_usd assumes in addition that all 3 HTTP attempts of every Voyage request are billed; whether
+    Voyage bills a failed or timed-out request is unverified and this case is NOT in the cap. Voyage charges are invisible
+    to AWS Budgets. The generator cannot stop the workers: after a stop, redelivery continues until the queue is empty or
+    dead-lettered. The cap is declared only: no code enforces it'
+cost_cap_usd: 7.0
+stop_conditions:
+- 'precondition: work queue empty and worker desired/running/pending all 0, else nothing is sent'
+- no worker task running 900 s after the send (NO_SCALE_OUT)
+- queue not drained 2400 s after the send (DRAIN_TIMEOUT)
+- worker not back to 0 tasks 900 s after the drain (NO_SCALE_IN)
+- worker desired count above 2 (WORKER_BOUND_EXCEEDED)
+- 5 consecutive failed observations (OBSERVATION_FAILED)
+- 3420 s watch cap; 3600 s hard timeout by run-experiment.sh
+- dead-letter queue grows at all (UNEXPECTED_DEAD_LETTERS)
+- message cap 20 (planned 8)
+success_condition: 'enforced by code: at least one new SUCCEEDED vector-ingest put batch in the run ledger. NOT enforced:
+  the 10000 vectors. Before claiming the number, check newSucceededPutBatches in run.json (at least 79 batches of 128
+  for 10000 vectors) AND the created counts of the ledger entries or the vector count of the index'
+preconditions:
+- 'a staged ingestion manifest of 10000 to 15000 items that are not yet indexed exists, and its run ID and item count are
+  written into dataset_snapshot.ingestion_run before approval. Whether the Spark export renders that many documents is
+  not verified (check with IngestMain --dry-run)'
+- 'staging: no script and no stage-only mode exists, and IngestMain stages and then embeds in the same call. The human
+  decides how the run is staged without being indexed (a rag-engineer stage-only mode, or another method the human
+  accepts). Without one this experiment cannot run'
+- 'the deployed embedding worker includes the redelivery change of commit f31888c (phase 16b): an embed or put failure
+  keeps the message for redelivery, and the 5th receive dead-letters it'
+- 'the deployed worker uses Voyage voyage-4-lite with SCHOLARCHAIN_STORAGE_PUT_VECTORS_BATCH_SIZE=128 (needs the Phase 16c
+  Terraform change applied)'
+- 'the Voyage secret is set, and the account rate limits allow 15000 items of 500 tokens within 900 s (not verified)'
+- 'the step-scaling policy in resource_bounds.worker_autoscaling has been deployed by the human (human-only step)'
+- 'SC_DDB_TABLE_RUN_LEDGER names the run ledger table; SC_EMBEDDING_RUN_ID and SC_EMBEDDING_SNAPSHOT equal the staged run
+  recorded here (not enforced by code); SC_ALLOW_QUEUE_WRITES=1'
+queue:
+  worker_service: embedding-worker
+  expected_max_workers: 2
+  poll_interval_seconds: 15
+  scale_out_timeout_seconds: 900
+  drain_timeout_seconds: 2400
+  scale_in_timeout_seconds: 900
+  max_watch_seconds: 3420
+  scenario: backlog
+  messages: 8
+  max_messages: 20
+collect:
+  pre_seconds: 300
+  post_seconds: 180
+  deployed_services:
+  - query-api
+  - graph-evidence-api
+  - embedding-worker
+  logs:
+  - kind: worker_outcomes
+    logGroupFrom: SC_WORKER_LOG_GROUP
+metrics:
+- id: tasks_desired_worker
+  namespace: ECS/ContainerInsights
+  metric: DesiredTaskCount
+  stat: Average
+  dimensions:
+    ServiceName: embedding-worker
+  dimensionsFrom:
+    ClusterName: SC_ECS_CLUSTER
+- id: tasks_running_worker
+  namespace: ECS/ContainerInsights
+  metric: RunningTaskCount
+  stat: Average
+  dimensions:
+    ServiceName: embedding-worker
+  dimensionsFrom:
+    ClusterName: SC_ECS_CLUSTER
+- id: tasks_pending_worker
+  namespace: ECS/ContainerInsights
+  metric: PendingTaskCount
+  stat: Average
+  dimensions:
+    ServiceName: embedding-worker
+  dimensionsFrom:
+    ClusterName: SC_ECS_CLUSTER
+- id: cpu_worker
+  namespace: AWS/ECS
+  metric: CPUUtilization
+  stat: Average
+  dimensions:
+    ServiceName: embedding-worker
+  dimensionsFrom:
+    ClusterName: SC_ECS_CLUSTER
+- id: mem_worker
+  namespace: AWS/ECS
+  metric: MemoryUtilization
+  stat: Average
+  dimensions:
+    ServiceName: embedding-worker
+  dimensionsFrom:
+    ClusterName: SC_ECS_CLUSTER
+- id: sqs_depth_visible
+  namespace: AWS/SQS
+  metric: ApproximateNumberOfMessagesVisible
+  stat: Maximum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
+- id: sqs_depth_inflight
+  namespace: AWS/SQS
+  metric: ApproximateNumberOfMessagesNotVisible
+  stat: Maximum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
+- id: sqs_depth_dlq
+  namespace: AWS/SQS
+  metric: ApproximateNumberOfMessagesVisible
+  stat: Maximum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_DLQ_NAME
+- id: sqs_age_oldest
+  namespace: AWS/SQS
+  metric: ApproximateAgeOfOldestMessage
+  stat: Maximum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
+- id: sqs_flow_sent
+  namespace: AWS/SQS
+  metric: NumberOfMessagesSent
+  stat: Sum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
+- id: sqs_flow_received
+  namespace: AWS/SQS
+  metric: NumberOfMessagesReceived
+  stat: Sum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
+- id: sqs_flow_deleted
+  namespace: AWS/SQS
+  metric: NumberOfMessagesDeleted
+  stat: Sum
+  dimensionsFrom:
+    QueueName: SC_EMBEDDING_QUEUE_NAME
