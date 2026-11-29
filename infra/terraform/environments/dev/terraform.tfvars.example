@@ -107,7 +107,8 @@ pipeline_environment = {}
 # emr_idle_timeout_seconds = 14400 # auto-termination after 4 h idle: covers the entity-resolution gap
 # emr_applications = ["Hadoop", "Spark"] # default; see README, EMR release check
 # emr_step_timeout_seconds = 14400 # 4 h per step; see the next lines
-# Measured in the local rehearsal: Hadoop 6482 s at 100000 works, 5024 s at 30000. One mapper
+# Reported local times: Hadoop 6482 s at 100000 works, 5024 s at 30000; at 30000 also entity
+# resolution 335 s and Spark 1378 s. One mapper
 # reads the single gzip DBLP file and dominates; more nodes do not shorten it. The times on EMR
 # are unmeasured. run-experiment.sh stops the run before this limit unless the manifest's
 # limits.max_duration_seconds is above it plus packaging and upload time (16200 suggested).
@@ -116,7 +117,7 @@ pipeline_environment = {}
 # Assumed per m5.xlarge hour in us-east-2: EC2 0.192 + EMR fee 0.048 = 0.24 USD, EBS extra
 # and under 0.05 USD. Cluster only: 0.48 USD/h at the minimum (2 nodes), 1.20 USD/h at the
 # ceiling (5 nodes). Expected (4 to 8 h cluster lifetime: Hadoop about 1.5 to 2 h if EMR is
-# near the local rehearsal, then the entity-resolution gap and Spark, both unmeasured):
+# near the local rehearsal, then the entity-resolution gap and Spark, both unmeasured on EMR):
 # about 2 to 10 USD. Every limit used up at the ceiling (Hadoop 4 h + idle gap 4 h + Spark
 # 4 h + forgotten idle 4 h = 16 h): about 19.2 USD. That is not a hard cap: auto-termination
 # counts only IDLE time and a new execution restarts the clock. Remove the cluster when done.
@@ -127,10 +128,12 @@ pipeline_environment = {}
 # resolution, and Anthropic or Voyage charges.
 #
 # pipeline_environment = {
-#   # --- DBLP subset (human decisions, Phase 16c). 100000 is the primary decision; 30000 is
-#   # --- the approved fallback and is in force because entity resolution ran out of memory
-#   # --- locally at both caps (fix in progress). Change it only together with
-#   # --- dblp_subset.max_works in both A manifests, before approval.
+#   # --- DBLP subset (human decision, Phase 16c: cap 100000, fallback 30000). This example
+#   # --- uses 30000, the only cap proven end to end locally (Hadoop, entity resolution,
+#   # --- Spark); 100000 is unproven past Hadoop. The entity-resolution memory fix is done
+#   # --- (commit 8f98ceb). Off-cluster entity resolution: -J-Xmx5g (4g is unverified).
+#   # --- Change the cap only together with dblp_subset.max_works in both A manifests,
+#   # --- before approval.
 #   DBLP_SUBSET_MAX_WORKS    = "30000"
 #   DBLP_SUBSET_RECORD_TYPES = "article,inproceedings"
 #   DBLP_SUBSET_START_YEAR   = "2000"

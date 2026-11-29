@@ -25,8 +25,9 @@
 #                       --decided-at defaults to the HEAD commit time (reproducible).
 #            spark      local-run.properties for the algorithm values; input, decision, output
 #                       and checkpoint locations point into this run; shuffle partitions 32.
-#          --heap sets -Xmx of the Hadoop, ER and Spark JVMs (default 4g). --stage-timeout
-#          bounds each stage (default 21600 s; 3600 s without --input-root).
+#          --heap sets -Xmx of the Hadoop, ER and Spark JVMs (default 4g; ER and Spark on the
+#          real input at 30000 works are proven only with --heap 5g, 4g is unverified).
+#          --stage-timeout bounds each stage (default 21600 s; 3600 s without --input-root).
 #          Settings passed through from the environment (defaults: SCHOLARCHAIN_ENV=dev,
 #          dev.conf): DBLP_SUBSET_MAX_WORKS, DBLP_SUBSET_RECORD_TYPES, DBLP_SUBSET_START_YEAR,
 #          DBLP_SUBSET_END_YEAR, SCHOLARCHAIN_HADOOP_* (reducers default 8),
@@ -63,6 +64,16 @@
 #   "sourceSnapshot" (not what was run). --env: from the manifest's real_data_run_snapshots
 #   (the declared input, not proof of the bucket contents). --local --input-root: from the
 #   files listed under that root. --local on the samples: no snapshot label.
+#   --local --input-root configuration.dblpMaxWorks: with the hadoop stage, the setting passed
+#   to it ("dev.conf" if unset); without it, the value in the reused Hadoop output's run
+#   manifest, else "unknown".
+#   --local --input-root provenance: configuration.matchDecisions is the decision directory the
+#   Spark stage was given (null if it was not started) and matchDecisionsSource says whether it
+#   came from --match-decisions or this run's er stage; erAdjudicator is "off" if the er stage
+#   ran here, else "not run" (how external decisions were adjudicated is not recorded);
+#   reusedHadoopOutput names the earlier Hadoop output when the hadoop stage was not requested.
+#   outputs lists only the stages of a successful run. A FAILED record also gives
+#   requestedMatchDecisions, and lists the hadoop directory only if requested and present.
 # Rollback behavior: none for data. A run writes under a prefix keyed by the commit SHA and
 #   never overwrites an earlier run's prefix; a run that exceeds --wait-timeout is stopped.
 # Signals and failures (cloud): an EXIT/TERM/INT trap stops the Step Functions execution if it is
@@ -209,8 +220,15 @@ local_failed() {
   local rc=$?
   [[ "$local_done" == true ]] && return 0
   set +e
+  local outputs="{}" requested used
+  [[ ",$STAGES," != *",hadoop,"* || ! -d "$SC_REPO_ROOT/$4/hadoop" ]] ||
+    outputs="{\"hadoop\": \"$SC_REPO_ROOT/$4/hadoop\"}"
+  requested="$(python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1] or None))' "${MATCH_DECISIONS:-}")"
+  used="$(python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1] or None))' "${USED_DECISIONS:-}")"
   write_run_record "$SC_BUILD_DIR/pipeline-run-$1.json" "$1" local "$2" "$3" "$(utc_now)" FAILED "$STAGES" \
-    "{\"localRunName\": \"$1\"}" "{\"stages\": \"$STAGES\", \"exitCode\": $rc}" "{\"hadoop\": \"$SC_REPO_ROOT/$4/hadoop\"}" "" ||
+    "{\"localRunName\": \"$1\"}" \
+    "{\"stages\": \"$STAGES\", \"exitCode\": $rc, \"requestedMatchDecisions\": $requested, \"matchDecisions\": $used}" \
+    "$outputs" "" ||
     warn "could not write the FAILED run record"
   return 0
 }
@@ -327,8 +345,37 @@ run_real_spark() {
   )
 }
 
+# dblp_max_works <hadoop output root>: the cap to put in the run record. When this run includes
+# the hadoop stage it is the setting passed to it (DBLP_SUBSET_MAX_WORKS, else "dev.conf").
+# Otherwise the Hadoop output is reused and the current settings say nothing about it: the value
+# comes from its run manifest(s), and is "unknown" if none is readable or they disagree.
+dblp_max_works() {
+  if [[ ",$STAGES," == *",hadoop,"* ]]; then
+    printf '%s' "${DBLP_SUBSET_MAX_WORKS:-dev.conf}"
+    return 0
+  fi
+  python3 -I - "$1" <<'PY'
+import json
+import pathlib
+import sys
+
+values = set()
+for path in pathlib.Path(sys.argv[1]).glob("scholarchain/run_manifest/snapshot=*/run_id=*/run-manifest.json"):
+    try:
+        value = str(json.loads(path.read_text())["parameters"]["datasets.dblpSubset.maxWorks"])
+    except (OSError, ValueError, KeyError, TypeError):
+        value = "unknown"
+    values.add(value if value.isascii() and value.isdigit() else "unknown")
+print(values.pop() if len(values) == 1 else "unknown", end="")
+PY
+}
+
 # run_real_stages <out> <sha>
+# Sets for the run record: USED_ER_RAN (true once the er stage succeeded) and USED_DECISIONS
+# (the decision directory handed to the Spark stage, empty if Spark was not started).
 run_real_stages() {
+  USED_ER_RAN=false
+  USED_DECISIONS=""
   local out="$1" sha="$2" decisions="$MATCH_DECISIONS"
   local reducers="${SCHOLARCHAIN_HADOOP_NUM_REDUCERS:-8}"
   local name
@@ -355,10 +402,12 @@ run_real_stages() {
 
   if [[ ",$STAGES," == *",er,"* ]] || [[ ",$STAGES," == *",spark,"* && -z "$decisions" ]]; then
     run_er_stage "$out"
+    USED_ER_RAN=true
   fi
 
   if [[ ",$STAGES," == *",spark,"* ]]; then
     [[ -n "$decisions" ]] || decisions="$(single_er_run "$SC_REPO_ROOT/$out/er")"
+    USED_DECISIONS="$decisions"
     run_real_spark "$out" "$sha" "$decisions"
   fi
 }
@@ -385,8 +434,25 @@ run_local() {
   local config outputs
   if [[ -n "$INPUT_ROOT" ]]; then
     run_real_stages "$out" "$sha"
-    config="{\"stages\": \"$STAGES\", \"hadoopReducers\": \"${SCHOLARCHAIN_HADOOP_NUM_REDUCERS:-8}\", \"inputRoot\": \"$INPUT_ROOT\", \"inputFiles\": $INPUT_FILES_JSON, \"heap\": \"$HEAP\", \"dblpMaxWorks\": \"${DBLP_SUBSET_MAX_WORKS:-dev.conf}\", \"erAdjudicator\": \"off\", \"sparkConfig\": \"modules/spark/config/local-run.properties (locations overridden)\"}"
-    outputs="{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\", \"er\": \"$SC_REPO_ROOT/$out/er\", \"spark\": \"$SC_REPO_ROOT/$out/spark\"}"
+    local max_works
+    max_works="$(dblp_max_works "$SC_REPO_ROOT/$out/hadoop")"
+    # Provenance: name only what this run consumed and what it produced.
+    local er_state="not run" used_json source_json="null" reused_json="null" produced=""
+    [[ "$USED_ER_RAN" != true ]] || er_state="off"
+    used_json="$(python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1] or None))' "$USED_DECISIONS")"
+    if [[ -n "$USED_DECISIONS" ]]; then
+      source_json="\"er stage of this run\""
+      [[ -z "$MATCH_DECISIONS" ]] || source_json="\"--match-decisions\""
+    fi
+    if [[ ",$STAGES," == *",hadoop,"* ]]; then
+      produced="\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\""
+    else
+      reused_json="\"$SC_REPO_ROOT/$out/hadoop\""
+    fi
+    [[ "$USED_ER_RAN" != true ]] || produced+="${produced:+, }\"er\": \"$SC_REPO_ROOT/$out/er\""
+    [[ ",$STAGES," != *",spark,"* ]] || produced+="${produced:+, }\"spark\": \"$SC_REPO_ROOT/$out/spark\""
+    config="{\"stages\": \"$STAGES\", \"hadoopReducers\": \"${SCHOLARCHAIN_HADOOP_NUM_REDUCERS:-8}\", \"inputRoot\": \"$INPUT_ROOT\", \"inputFiles\": $INPUT_FILES_JSON, \"heap\": \"$HEAP\", \"dblpMaxWorks\": \"$max_works\", \"erAdjudicator\": \"$er_state\", \"matchDecisions\": $used_json, \"matchDecisionsSource\": $source_json, \"reusedHadoopOutput\": $reused_json, \"sparkConfig\": \"modules/spark/config/local-run.properties (locations overridden)\"}"
+    outputs="{$produced}"
   else
     if [[ ",$STAGES," == *",hadoop,"* ]]; then
       step "local Hadoop stage on datasets/samples -> $out/hadoop"
@@ -414,7 +480,8 @@ run_local() {
       )
     fi
     config="{\"stages\": \"$STAGES\", \"hadoopReducers\": 2, \"inputRoot\": \"datasets/samples\", \"sparkConfig\": \"modules/spark/config/local-run.properties\"}"
-    outputs="{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\"}"
+    outputs="{}"
+    [[ ",$STAGES," != *",hadoop,"* ]] || outputs="{\"hadoop\": \"$SC_REPO_ROOT/$out/hadoop\"}"
   fi
   local_done=true
   local record="$SC_BUILD_DIR/pipeline-run-$RUN_NAME.json"
@@ -532,10 +599,17 @@ import json
 import sys
 
 out, artifacts, prefix, hjar, sjar, raw, curated, sha, stages = sys.argv[1:10]
+# "hadoop jar" opens its jar as a local file, so the step copies it from S3 first. The jar's
+# manifest names the main class: a class name here would reach the driver as an argument.
+# The shell text is constant; every value is a positional parameter, never part of it.
+fetch_and_run = (
+    'set -euo pipefail; dir="$(mktemp -d)"; trap \'rm -rf -- "$dir" || true\' EXIT; '
+    'timeout 600 aws s3 cp "$1" "$dir/job.jar" --only-show-errors; shift; '
+    'hadoop jar "$dir/job.jar" "$@"'
+)
 doc = {
     "hadoopStepArgs": [
-        "hadoop", "jar", f"s3://{artifacts}/{prefix}/{hjar}",
-        "scholarchain.hadoop.driver.PipelineDriver",
+        "bash", "-c", fetch_and_run, "hadoop-step", f"s3://{artifacts}/{prefix}/{hjar}",
         "--input-root", f"s3://{raw}/", "--output-root", f"s3://{curated}/hadoop/{sha}/",
         "--code-version", sha,
     ],

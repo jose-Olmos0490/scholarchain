@@ -75,9 +75,11 @@ record types are fixed by the approved rule.
   2026-11-01 snapshot has 2026 records; the committed excerpt has four
   (`conf/dac/GuoXJLHYZZS26` and three `data/13/` records). The rule drops
   them.
-- **Cap.** The functional run is bounded at 100,000 works (`max_works`).
-  The deterministic rule for which works are kept when more pass the subset
-  rule is not yet defined. It belongs to `hadoop-engineer` (Phase 4).
+- **Cap.** The approved cap is 100,000 works (`max_works`, the `dev.conf`
+  default) with a 30,000 fallback. The fallback is in force for the Phase 16c
+  real-data run, set through `DBLP_SUBSET_MAX_WORKS`. 30,000 is below the
+  100,000-work requirement for the integrated functional run. Which works are
+  kept is defined by `subset_parameters.cap_selection` in the manifest.
 - **Analysis windows.** 2000-2005, 2006-2010, 2011-2015, 2016-2020,
   2021-2025.
 

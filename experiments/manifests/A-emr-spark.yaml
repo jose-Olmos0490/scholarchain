@@ -20,9 +20,9 @@ priority: 4
 purpose: 'Experiment A, part 2 of 2 (Spark only): duration, capacity over time, failures and cost of the Spark step on the
   bounded real DBLP corpus at minimum EMR capacity.'
 approval:
-  status: PENDING_HUMAN_APPROVAL
-  approved_by: null
-  approved_on: null
+  status: APPROVED
+  approved_by: Jose Olmos
+  approved_on: '2026-11-29'
 blocked: false
 region: us-east-2
 environment: dev
@@ -47,15 +47,22 @@ dblp_subset:
   approved_values: 'cap 100000, fallback 30000 (human decision, Phase 16c)'
   record_types: article,inproceedings
   years: 2000-2025
-  why_fallback: 'local rehearsal on the 7.6 GiB machine: Hadoop completed at 100000 (6482 s) and at 30000 (5024 s), and
-    entity resolution then ran out of memory at both. After a memory fix, entity resolution completed at 30000 with a 6g
-    heap (787,738 pairs; target/pipeline-local/real-2026-11-cap30k/er/run_id=*/summary.json). Entity resolution at 100000
-    has not been rehearsed with the fix, and the Spark stage has not yet completed on real data. Times, out-of-memory
-    results and heap size are from the Phase 16c work order'
+  why_fallback: 'entity resolution was reported to have run out of memory locally at 100000 and at 30000, before a memory
+    fix. The surviving record of the failed er,spark run on the 100000 output (build/pipeline-run-real-2026-11b.json)
+    gives exit code 1 and no cause'
+  proven: 'only the 30000 fallback is proven locally past Hadoop. The human ran er,spark on the 30000 Hadoop output and
+    it ended SUCCEEDED (build/pipeline-run-real-2026-11-cap30k.json; log
+    build/rehearsal-er-spark-20261129T015057Z.log): 29,924 DBLP works kept, 5g heap on a 7.6 GiB machine, adjudicator
+    off, entity resolution 335 s and 787,738 pairs, Spark 1378 s (both sbt total times), er,spark total 1731 s. The cap is from the Hadoop run
+    manifest under target/pipeline-local/real-2026-11-cap30k/hadoop (datasets.dblpSubset.maxWorks 30000), not from the
+    run record, whose dblpMaxWorks field says dev.conf'
+  not_proven: '100000 is unproven past Hadoop: entity resolution and Spark have no successful run at that cap. The Hadoop
+    stage was not part of the successful run: it reused earlier output. The reported Hadoop times (5024 s at 30000, 6482 s
+    at 100000) have no surviving run record. No duration on EMR is measured, at either cap'
   must_match: 'DBLP_SUBSET_MAX_WORKS in pipeline_environment of infra/terraform/environments/dev/terraform.tfvars must be
-    "30000" before the plan, as in the real-data block of terraform.tfvars.example. To run 100000 instead, change max_works
-    here AND in the other A manifest AND in terraform.tfvars before approval. No code checks that they agree: the cap
-    reaches the cluster only through Terraform'
+    "30000" before the plan, as in the real-data block of terraform.tfvars.example. 100000 is not proven (not_proven).
+    To run it instead, change max_works here AND in the other A manifest AND in terraform.tfvars before approval. No code
+    checks that they agree: the cap reaches the cluster only through Terraform'
 runner: pipeline
 stages: spark
 args: []
@@ -105,8 +112,8 @@ stop_conditions:
 - 'the cluster is not in state WAITING before the start: do not start. A failed run is retained; never change settings
   and report it as the same experiment'
 preconditions:
-- 'the infra patch for cloud stage selection in the pipeline runner is applied in the working tree and only needs the
-  human commit (without it the experiment runner refuses a single stage)'
+- 'the commit being run contains the cloud stage selection of the pipeline runner (present since 8f98ceb; without it the
+  experiment runner refuses a single stage)'
 - both A manifests approved and committed before the first execution; clean tree; SCHOLARCHAIN_APPROVED_ENVS lists dev
 - human applies Terraform with enable_emr=true (human-only), after the EMR release check of the README
 - 'terraform.tfvars carries the real-data block (all pipeline_environment keys) with the bounds of resource_bounds.emr and

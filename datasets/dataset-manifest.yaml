@@ -126,8 +126,10 @@ datasets:
         2000 <= Y <= 2025 (both bounds inclusive). Records with no <year> or
         a non-integer <year> are excluded. Partial-year 2026 is excluded (see
         limitations). No other filter is applied by the subset rule. The
-        functional run is then bounded by a max-works cap of 100,000: it
-        processes at most 100,000 of the works that pass the rule. Which
+        functional run is then bounded by a max-works cap: the approved cap
+        is 100,000 with a 30,000 fallback, and the fallback is IN FORCE for
+        the Phase 16c real-data run, which processes at most 30,000 of the
+        works that pass the rule (subset_parameters.real_data_run). Which
         works are kept when more pass is defined by
         subset_parameters.cap_selection (hadoop WorkCapJob). The values are
         read from
@@ -146,8 +148,8 @@ datasets:
         start_year: 2000
         end_year: 2025
         constraint: "start_year <= end_year; end_year < year of snapshot.date (partial year excluded)"
-      max_works: 100000    # cap that bounds the functional run; positive integer
-      max_works_fallback: 30000 # human decision, Phase 16c; applied only by setting DBLP_SUBSET_MAX_WORKS
+      max_works: 100000    # approved cap and dev.conf default; NOT the Phase 16c real-data run value (see real_data_run)
+      max_works_fallback: 30000 # human decision, Phase 16c; IN FORCE for the real-data run, via DBLP_SUBSET_MAX_WORKS
       cap_selection:
         implemented_by: "modules/hadoop: DblpExtractJob (J01), PipelineDriver (bucket limit), WorkCapJob (J01C); described in modules/hadoop/JOBS.md"
         recorded_from: "source code read on 2026-11-27 (phase base commit 5977cd7)"
@@ -183,8 +185,34 @@ datasets:
           the human with download.sh --full into ~/sc-raw/dblp.
         record_types: [article, inproceedings]
         years: "2000-2025, inclusive"
-        max_works: 100000
+        max_works: 30000   # IN FORCE: the fallback, not the 100000 approved cap
+        approved_cap: 100000
         max_works_fallback: 30000
+        fallback_in_force: true
+        fallback_recorded_on: "2026-11-28"
+        fallback_basis: >-
+          Agrees with experiments/manifests/A-emr-spark.yaml
+          (dblp_subset.why_fallback, proven, not_proven). Entity resolution
+          was reported to have run out of memory locally at 100000 and at
+          30000, before a memory fix; the surviving run record of the failed
+          er,spark run on the 100000 output
+          (build/pipeline-run-real-2026-11b.json) gives exit code 1 and no
+          cause. Only 30000 is proven locally past Hadoop: the human ran
+          er,spark on the earlier 30000 Hadoop output (29,924 DBLP works
+          kept) with a 5g heap on a 7.6 GiB machine and the adjudicator off,
+          and it ended SUCCEEDED
+          (build/pipeline-run-real-2026-11-cap30k.json; log
+          build/rehearsal-er-spark-20261129T015057Z.log). The Hadoop stage was
+          not part of that run. The cap of the reused output is recorded in
+          its Hadoop run manifest (datasets.dblpSubset.maxWorks 30000), not in
+          the run record, whose dblpMaxWorks field says dev.conf. 100000 is
+          unproven past Hadoop. No duration on EMR is measured at either cap.
+          The rehearsal was not run by dataset-engineer, and the build/ and
+          target/ evidence paths are local files.
+        applied_by: >-
+          DBLP_SUBSET_MAX_WORKS = "30000" in the run environment. dev.conf
+          still defaults to 100000, so a run without the override does not
+          use the fallback. This manifest does not verify the deployed value.
         selection: "subset_parameters.cap_selection"
       analysis_windows:    # default analysis windows: inclusive, sorted, non-overlapping, inside year_window
         - {start_year: 2000, end_year: 2005}
@@ -234,9 +262,12 @@ datasets:
           recorded_on: "2026-11-27"
           resolution: >-
             Full dblp.xml.gz snapshot as input, bounded by the existing
-            deterministic WorkCapJob cap: DBLP_SUBSET_MAX_WORKS = 100000
-            (fallback 30000), record types article and inproceedings, years
-            2000-2025. Selection rule: subset_parameters.cap_selection.
+            deterministic WorkCapJob cap: approved DBLP_SUBSET_MAX_WORKS =
+            100000 with fallback 30000, record types article and
+            inproceedings, years 2000-2025. The 30000 fallback is IN FORCE
+            for the real-data run, not 100000
+            (subset_parameters.real_data_run). Selection rule:
+            subset_parameters.cap_selection.
     linkage_fields:
       - dblp_key
       - doi                  # from <ee> links of the form https://doi.org/...
@@ -264,7 +295,8 @@ datasets:
       - "Records can be adjacent on one line (</incollection><incollection ...>); parsers must not assume one record per line."
       - "DOIs exist only where dblp recorded an https://doi.org/ <ee> link."
       - "Partial-year 2026 is excluded (human decision, 2026-11-20). The 2026-11-01 snapshot contains records with <year>2026</year> (the committed excerpt has 4: inproceedings conf/dac/GuoXJLHYZZS26 and data records data/13/WangB26a, data/13/VasilevaWRDJL26, data/13/Xu26); the functional-run rule drops them because end_year is 2025. Collaboration in 2026 is therefore absent from every graph and metric built on this subset."
-      - "The max-works cap (100,000; fallback 30,000) bounds the functional run, so the run can process only part of the works that pass the subset rule. The kept works are a hash-ordered selection (subset_parameters.cap_selection). No completeness claim about the 2000-2025 article and inproceedings population can be made from a capped run: a researcher's publications, coauthor edges, paths, components and communities are partial, and counts are counts within the kept works only."
+      - "Phase 16c real-data run: the 30,000 fallback is in force. It is below the specification requirement 'At least 100,000 DBLP works in the integrated functional run', so a run at this cap does not meet that requirement."
+      - "The max-works cap (30,000 in force; approved cap 100,000) bounds the functional run, so the run can process only part of the works that pass the subset rule. The kept works are a hash-ordered selection (subset_parameters.cap_selection). No completeness claim about the 2000-2025 article and inproceedings population can be made from a capped run: a researcher's publications, coauthor edges, paths, components and communities are partial, and counts are counts within the kept works only."
       - "A run with max_works 30,000 and a run with 100,000 are different inputs to every downstream stage; report which cap a result came from."
       - "The committed excerpt has no journals/ article records and no www (person/homepage) records, because the first 16 MiB of the dump do not reach those key prefixes. Per-record XML (https://dblp.org/rec/<key>.xml, https://dblp.org/pid/<pid>.xml) could not be used to add them: on 2026-11-20T02:31:57Z one request to https://dblp.org/rec/journals/cacm/DeanG08.xml returned HTTP 202 with an HTML bot-challenge page (title 'Making sure you're not a bot!'), not XML. It was not retried and the challenge was not bypassed; the pid endpoint was not attempted because the challenge applies to the dblp.org host."
     validation_commands:

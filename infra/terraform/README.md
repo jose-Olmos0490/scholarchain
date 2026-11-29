@@ -193,11 +193,16 @@ time (16200 suggested for 14400): the run is stopped at that limit. `run-experim
 a clean tree and `SCHOLARCHAIN_APPROVED_ENVS` listing `dev`; add `--profile <name>` if the default
 credentials are not the intended ones.
 
-**DBLP cap.** 100000 works is the primary decision. 30000, the approved fallback, is in force
-(`DBLP_SUBSET_MAX_WORKS = "30000"`) because entity resolution ran out of memory locally at both
-caps; a fix is in progress. Commit the fix before planning, and rehearse part 2 with it first.
+**DBLP cap.** The human decision is cap 100000, fallback 30000. **Only 30000 is proven end to
+end locally**: Hadoop, then entity resolution and Spark on that output (the last two in one run
+that reused the Hadoop output). 100000 is **unproven past Hadoop**. The real-data block of
+`terraform.tfvars.example` (`DBLP_SUBSET_MAX_WORKS = "30000"`) and both A manifests
+(`dblp_subset.max_works: 30000`) are set to the proven value. The entity-resolution memory fix is
+done (commit `8f98ceb`); the planned commit must contain it.
 
-**Duration.** The local rehearsal measured Hadoop at 6482 s (100000 works) and 5024 s (30000).
+**Duration.** Reported local Hadoop times: 6482 s (100000 works) and 5024 s (30000). At 30000,
+local entity resolution took 335 s and Spark 1378 s (sbt "Total time", 7.6 GiB machine); neither
+is measured at 100000.
 One mapper reads the single gzip DBLP file and dominates, so a larger cluster does not shorten
 it. The real-data block sets `emr_step_timeout_seconds = 14400`; EMR durations are unmeasured.
 
@@ -253,7 +258,12 @@ Go on only if the execution `SUCCEEDED`. Keep both records: `build/experiment-A-
 and `build/pipeline-run-dev-*.json`.
 
 **2. Entity resolution off the cluster** (same commit, adjudicator `off`: no model call). The
-cluster is idle and billed during this part.
+cluster is idle and billed during this part. Locally at 30000 works the step took 335 s; the
+download and upload around it are unmeasured.
+
+Use a 5 GiB heap (`-J-Xmx5g`). The only proven success used 5g on a 7.6 GiB machine, at 30000
+works; 4g or less is unverified, and so is any heap at 100000 works. The local rehearsal script
+(`run-bounded-pipeline.sh --local --input-root`) defaults to 4g: pass `--heap 5g`.
 
 ```bash
 ER_WORK="$HOME/sc-er/$SHA"            # outside the repository, no spaces in the path
@@ -264,7 +274,7 @@ DECIDED_AT="$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=
 env $(grep -v '^#' modules/entity-resolution/config/er-v1-thresholds.properties | xargs) \
   SCHOLARCHAIN_ENV=dev SCHOLARCHAIN_LLM_PROVIDER=bedrock \
   SYNTHESIS_MODEL_ID=unused-adjudicator-off VERIFICATION_MODEL_ID=unused-adjudicator-off \
-  sbt -batch -J-Xmx4g "entityResolution/runMain scholarchain.er.run.ResolveSample --hadoop-root $ER_WORK/hadoop --output-root $ER_WORK/er --adjudicator off --decided-at $DECIDED_AT --er-policy-properties modules/entity-resolution/config/er-v1-thresholds.properties"
+  sbt -batch -J-Xmx5g "entityResolution/runMain scholarchain.er.run.ResolveSample --hadoop-root $ER_WORK/hadoop --output-root $ER_WORK/er --adjudicator off --decided-at $DECIDED_AT --er-policy-properties modules/entity-resolution/config/er-v1-thresholds.properties"
 ```
 
 The LLM provider values are unused placeholders that the configuration loader requires. If the
@@ -303,7 +313,7 @@ scripts/run-experiment.sh --env dev --manifest experiments/manifests/A-emr-spark
 
 **Idle auto-termination during the ER gap.** EMR counts the cluster as idle when it has no active
 YARN application and no pending step (and HDFS use is under 10%), so all of part 2 counts. Its
-duration on this data is unmeasured. Set `emr_idle_timeout_seconds = 14400` (4 h, in the
+total duration (transfers included) is unmeasured. Set `emr_idle_timeout_seconds = 14400` (4 h, in the
 real-data block); with 3600 the cluster can terminate before part 3. For a forgotten cluster the
 longer value costs up to 3 more hours: about 1.44 USD at 2 nodes, 3.60 USD if it stayed at 5
 (unverified list prices). If the cluster terminated anyway, the Hadoop output and the decisions
