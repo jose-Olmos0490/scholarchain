@@ -1,0 +1,69 @@
+{
+  "environment": "dev",
+  "commitSha": "83eadcc",
+  "dirty": false,
+  "offline": false,
+  "generatedAtUtc": "2026-11-29T08:41:26Z",
+  "account": "<ACCOUNT_ID>",
+  "region": "us-east-2",
+  "planFile": "/tmp/scholarchain-plans/dev-83eadcc.tfplan",
+  "planSha256": "dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6",
+  "counts": {
+    "add": 12,
+    "change": 6,
+    "destroy": 3
+  },
+  "iamChanges": [
+    {
+      "address": "module.iam.aws_iam_role.sfn[0]",
+      "type": "aws_iam_role",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "module.iam.aws_iam_role_policy.sfn[0]",
+      "type": "aws_iam_role_policy",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "module.iam.aws_iam_role_policy.task[\"embedding-worker\"]",
+      "type": "aws_iam_role_policy",
+      "actions": [
+        "update"
+      ]
+    },
+    {
+      "address": "module.iam.aws_iam_role_policy.task[\"query-api\"]",
+      "type": "aws_iam_role_policy",
+      "actions": [
+        "update"
+      ]
+    }
+  ],
+  "statefulResourceActions": [
+    {
+      "address": "module.emr.aws_emr_cluster.this[0]",
+      "type": "aws_emr_cluster",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "module.security.aws_secretsmanager_secret.anthropic_api_key",
+      "type": "aws_secretsmanager_secret",
+      "actions": [
+        "create"
+      ]
+    },
+    {
+      "address": "module.security.aws_secretsmanager_secret.voyage_api_key",
+      "type": "aws_secretsmanager_secret",
+      "actions": [
+        "create"
+      ]
+    }
+  ]
+}

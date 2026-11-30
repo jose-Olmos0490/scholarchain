@@ -1,0 +1,20 @@
+{
+  "format": "sc-semantic-jsonl-export-v1",
+  "runId": "run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e",
+  "metricVersion": "sc-semantic-facts-v1",
+  "inputDir": "target/pipeline-local/real-2026-11-cap30k/spark/graph/semantic-jsonl",
+  "files": [
+    {
+      "name": "semantic-facts.jsonl",
+      "lines": 248122
+    },
+    {
+      "name": "paths.jsonl",
+      "lines": 30
+    },
+    {
+      "name": "papers.jsonl",
+      "lines": 29924
+    }
+  ]
+}

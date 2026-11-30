@@ -1,0 +1,65 @@
+nohup: ignoring input
+[info] welcome to sbt 1.13.1 (Ubuntu Java 17.0.21.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /home/olmos/scholarchain/project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/home/olmos/scholarchain/)
+[info] running scholarchain.storage.loader.LoadMain --spark-output /home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k/spark/graph --run-id run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e --snapshot 2026-11-01 --targets s3,neptune-csv --work-dir /tmp/load-s3nep
+run=run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e snapshot=2026-11-01 mode=LIVE
+work dir: /tmp/load-s3nep; rejects: /tmp/load-s3nep/rejected-load.jsonl
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+buckets: graph=scholarchain-dev-graph-<ACCOUNT_ID>-us-east-2 aux=scholarchain-dev-rag-<ACCOUNT_ID>-us-east-2; read model table=scholarchain-dev-graph-read-model; run ledger table=scholarchain-dev-run-ledger
+== step s3
+   researcher                   rows=   94368 files=32
+   work                         rows=   29924 files=32
+   venue                        rows=    4350 files=8
+   topic                        rows=      63 files=8
+   institution                  rows=      32 files=8
+   authored                     rows=  107864 files=32
+   has_topic                    rows=       0 files=1
+   coauthored_with              rows=  449204 files=192
+   coauthored_with_support      rows=  453522 files=192
+   researcher_collaboration     rows=  196323 files=192
+   components                   rows=  196323 files=192
+   community_membership         rows=  196323 files=192
+   cross_community_edge         rows=   31106 files=191
+   bridge_measures              rows=  196323 files=192
+   coreness                     rows=  196323 files=192
+   path_evidence                rows=      30 files=31
+   semantic_fact                rows=  248122 files=304
+   researcher_window_change     rows=  151509 files=128
+   identity_conflict            rows=      84 files=32
+   integrity_reject             rows=       0 files=1
+   window_summary               rows=       6 files=11
+   objects created=0 skipped=2163 manifest=run_id=2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e/storage/s3-run-manifest.json (Skipped)
+   ledger: load-s3 already recorded for this run
+== step neptune-csv
+   researcher                   rows=   94368 files=32
+   work                         rows=   29924 files=32
+   venue                        rows=    4350 files=8
+   topic                        rows=      63 files=8
+   institution                  rows=      32 files=8
+   authored                     rows=  107864 files=32
+   has_topic                    rows=       0 files=1
+   coauthored_with              rows=  449204 files=192
+   researcher_collaboration     rows=  196323 files=192
+   components                   rows=  196323 files=192
+   community_membership         rows=  196323 files=192
+   cross_community_edge         rows=   31106 files=191
+   bridge_measures              rows=  196323 files=192
+   coreness                     rows=  196323 files=192
+   nodes-researcher.csv                     node          rows=   94368
+   nodes-researcher-metrics.csv             node-overlay  rows=   94368
+   nodes-work.csv                           node          rows=   29924
+   nodes-venue.csv                          node          rows=    4350
+   nodes-topic.csv                          node          rows=      63
+   nodes-institution.csv                    node          rows=      32
+   relationships-authored.csv               relationship  rows=  107864
+   relationships-has_topic.csv              relationship  rows=       0
+   relationships-coauthored_with.csv        relationship  rows=  449204
+   validated: nodeIds=128737 relationships=557068 files=9 rejectedRows=0
+   uploaded=0 skipped=10 (no Neptune load started)
+   ledger: load-neptune-csv already recorded for this run
+steps done: s3, neptune-csv; rejects recorded: 0

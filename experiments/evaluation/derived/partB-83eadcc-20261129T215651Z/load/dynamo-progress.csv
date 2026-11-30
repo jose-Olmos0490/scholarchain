@@ -1,0 +1,5 @@
+step,table,manifest_rows,items_created,unchanged,rejected,source
+dynamo,researcher,94368,103952,0,0,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+dynamo,coauthored_with_support,453522,453522,0,0,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+dynamo,components,196323,196323,0,0,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+dynamo,community_membership,196323,196323,0,0,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log

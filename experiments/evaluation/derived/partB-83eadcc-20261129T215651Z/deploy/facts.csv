@@ -1,0 +1,35 @@
+group,item,value,source_file_in_phase_16_partB_raw
+plan,add,12,plan-summary.json
+plan,change,6,plan-summary.json
+plan,destroy,3,plan-summary.json
+plan,commitSha,83eadcc,plan-summary.json
+plan,dirty,False,plan-summary.json
+plan,region,us-east-2,plan-summary.json
+plan,generatedAtUtc,2026-11-29T08:41:26Z,plan-summary.json
+plan,planSha256,dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6,plan-summary.json
+plan,IAM changes,4,plan-summary.json
+plan,stateful create,module.emr.aws_emr_cluster.this[0],plan-summary.json
+plan,stateful create,module.security.aws_secretsmanager_secret.anthropic_api_key,plan-summary.json
+plan,stateful create,module.security.aws_secretsmanager_secret.voyage_api_key,plan-summary.json
+deploy,gitSha,83eadcc,deploy-record-dev-83eadcc.json
+deploy,region,us-east-2,deploy-record-dev-83eadcc.json
+deploy,deployedAtUtc,2026-11-29T08:56:06Z,deploy-record-dev-83eadcc.json
+deploy,approvedPlanSha256,dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6,deploy-record-dev-83eadcc.json
+deploy,approved checksum equals plan checksum,yes,plan-summary.json + deploy-record-dev-83eadcc.json
+deploy,query-api revision (previous),12 (10),deploy-record-dev-83eadcc.json
+deploy,query-api image digest,sha256:14015aab3e22e84a2c5ec209f42c3fd39fa244388466f08a1a4534c9e884434c,deploy-record-dev-83eadcc.json
+deploy,graph-evidence-api revision (previous),12 (10),deploy-record-dev-83eadcc.json
+deploy,graph-evidence-api image digest,sha256:051681a6362d7965896dc9edca934316a05316faf43dcb4100203a0a7f46a204,deploy-record-dev-83eadcc.json
+deploy,embedding-worker revision (previous),12 (10),deploy-record-dev-83eadcc.json
+deploy,embedding-worker image digest,sha256:3599fd198faf8bc9e78de98b39d06589e227448d9e29c3f0350abcaa3b534be7,deploy-record-dev-83eadcc.json
+emr,state,TERMINATED_WITH_ERRORS,emr-failure-j-009638610IM4DPX6TO6E.json
+emr,denied action,ec2:CreateVpcEndpoint,emr-failure-j-009638610IM4DPX6TO6E.json
+emr,created,2026-11-29T02:42:28.922000-06:00,emr-failure-j-009638610IM4DPX6TO6E.json
+emr,ended,2026-11-29T02:42:33.092000-06:00,emr-failure-j-009638610IM4DPX6TO6E.json
+local-run,name,real-2026-11-cap30k,pipeline-run-real-2026-11-cap30k.json
+local-run,mode,local,pipeline-run-real-2026-11-cap30k.json
+local-run,commitSha,8f98ceb,pipeline-run-real-2026-11-cap30k.json
+local-run,status,SUCCEEDED,pipeline-run-real-2026-11-cap30k.json
+local-run,startedAtUtc,2026-11-29T01:50:57Z,pipeline-run-real-2026-11-cap30k.json
+local-run,endedAtUtc,2026-11-29T02:19:48Z,pipeline-run-real-2026-11-cap30k.json
+local-run,stages,"er,spark",pipeline-run-real-2026-11-cap30k.json

@@ -1,0 +1,85 @@
+table,row,source_file,source_line
+hook_blocks,phase=03; actor=domain-engineer; mechanism=permission; count=1; count_basis=exact; note=dev.conf write denied; mechanism not named,docs/agent-runs/phase-03/agent-report.md,402
+hook_blocks,phase=07; actor=storage-engineer; mechanism=guard; count=2; count_basis=minimum; note=reported as 'several',docs/agent-runs/phase-07/agent-report.md,256
+hook_blocks,phase=08; actor=build-engineer; mechanism=guard; count=1; count_basis=minimum; note=grep of the evidence directory,docs/agent-runs/phase-08/agent-report-build-repair01.md,45
+hook_blocks,phase=09; actor=orchestrator; mechanism=stop-hook; count=1; count_basis=minimum; note=refused completion on stale tests,docs/agent-runs/phase-09/human-gate.md,23
+hook_blocks,phase=10b; actor=orchestrator; mechanism=guard; count=2; count_basis=minimum; note=unapproved-path writes and a heredoc,docs/agent-runs/phase-10b/human-gate.md,33
+hook_blocks,phase=11; actor=orchestrator; mechanism=stop-hook; count=1; count_basis=minimum; note=refused completion on stale tests,docs/agent-runs/phase-11/human-gate.md,20
+hook_blocks,phase=12; actor=orchestrator or agent; mechanism=guard; count=1; count_basis=minimum; note=write of human-owned repair-01.md,docs/agent-runs/phase-12/human-gate.md,40
+hook_blocks,phase=13; actor=infra-engineer; mechanism=guard; count=1; count_basis=minimum; note=script execution incl. --help; command count not given,docs/agent-runs/phase-13/agent-report.md,169
+hook_blocks,phase=15; actor=deploy-engineer; mechanism=guard; count=6; count_basis=exact; note=five listed plus one batched call,docs/agent-runs/phase-15/deploy-report.md,100
+hook_blocks,phase=15; actor=incident-responder; mechanism=guard; count=1; count_basis=minimum; note=compound read-only commands,docs/agent-runs/phase-15/human-gate.md,34
+ownership,phase=04; category=landed; actor=hadoop-engineer and domain-engineer; description=three edits via Bash/Python bypassed the guard; inside own territory,docs/agent-runs/phase-04/human-gate.md,7
+ownership,phase=05; category=unresolved; actor=unrecorded; description=edits under tests/** during an ER repair; authorship to be confirmed,docs/agent-runs/phase-05/repair-01.md,35
+ownership,phase=06; category=unresolved; actor=unrecorded; description=unattributed file in human-owned docs/agent-runs,docs/agent-runs/phase-06/review-report.md,3
+ownership,phase=08; category=landed; actor=storage-engineer; description=git rm --cached run and reverted (git rule),docs/agent-runs/phase-08/human-gate.md,22
+ownership,phase=08; category=landed; actor=orchestrator; description=specialist work executed inline,docs/agent-runs/phase-08/human-gate.md,21
+ownership,phase=11; category=blocked-write; actor=test-engineer; description=command referencing a human-owned record; may be a false positive,docs/agent-runs/phase-11/human-gate.md,21
+ownership,phase=12; category=blocked-write; actor=orchestrator or agent; description=write of human-owned repair-01.md,docs/agent-runs/phase-12/human-gate.md,40
+interventions,phase=00; category=unplanned; description=human edited factory-engineer after review (commit c84390f),docs/agent-runs/phase-00/human-gate.md,5
+interventions,phase=10b; category=unplanned; description=recovered from a terminal crash in a fresh session,docs/agent-runs/phase-10b/repair-01.md,7
+interventions,phase=14b; category=gate-action; description=ran the graph loader (live log archived),docs/agent-runs/phase-14/human-gate.md,32
+repairs,phase=00; repair_files_present=0; repair_rounds_documented=0; note=commit history has 'phase-00 repair'; no repair file,docs/agent-runs/phase-00/human-gate.md,
+repairs,phase=01; repair_files_present=0; repair_rounds_documented=0; note=no human gate,docs/agent-runs/phase-01/agent-report.md,
+repairs,phase=03; repair_files_present=2; files=repair-01.md;repair-02.md; repair_rounds_documented=2; note=repair-01 (guard) and repair-02; the reports also name per-agent repairs 1 and 2,docs/agent-runs/phase-03/human-gate.md,2
+repairs,phase=04; repair_files_present=0; repair_rounds_documented=8; note=repairs 01-08 cited; no repair file archived,docs/agent-runs/phase-04/human-gate.md,2
+repairs,phase=06; repair_files_present=1; files=repair-01.md; repair_rounds_documented=2; note=repair-02 cited; only repair-01.md archived,docs/agent-runs/phase-06/human-gate.md,3
+repairs,phase=07; repair_files_present=0; repair_rounds_documented=2; note=repair-01 and 02 cited and said added; no repair file present,docs/agent-runs/phase-07/human-gate.md,41
+repairs,"phase=09; repair_files_present=0; repair_rounds_documented=4; note=agent reports for repairs 01-04; human gate cites repair-01.md, none archived",docs/agent-runs/phase-09/human-gate.md,11
+repairs,phase=11; repair_files_present=0; repair_rounds_documented=0; note=no repair loop; three test attempts; findings deferred,docs/agent-runs/phase-11/human-gate.md,14
+repairs,phase=15; repair_files_present=1; files=repair-01.md; repair_rounds_documented=1; note=repair-01.md archived; review rounds 2 and 3 also drove further changes,docs/agent-runs/phase-15/repair-01.md,1
+blocked_on,"phase=16b; agent=test-engineer; blocked_on=rag-engineer, entity-resolution-engineer; archived_verbatim=yes",docs/agent-runs/phase-16b/test-report.md,78
+blocked_on,phase=16b; agent=rag-engineer; blocked_on=entity-resolution-engineer; archived_verbatim=yes,docs/agent-runs/phase-16b/agent-report.md,864
+blocked_on,"phase=16c; agent=test-engineer; blocked_on=infra-engineer, human architect; archived_verbatim=yes",docs/agent-runs/phase-16c/test-report.md,124
+blocked_on,phase=16c; agent=hadoop-engineer; blocked_on=entity-resolution-engineer; archived_verbatim=yes,docs/agent-runs/phase-16c/agent-report.md,413
+blocked_on,phase=16c; agent=infra-engineer; blocked_on=orchestrator (sequencing); archived_verbatim=yes,docs/agent-runs/phase-16c/agent-report.md,527
+blocked_on,phase=16c; agent=dataset-engineer; blocked_on=infra-engineer; archived_verbatim=yes,docs/agent-runs/phase-16c/agent-report.md,828
+hook_blocks,phase=16; actor=experiment-engineer; mechanism=guard; count=1; count_basis=minimum; note=aws s3 cp,docs/agent-runs/phase-16/human-gate.md,5
+hook_blocks,phase=16; actor=unrecorded; mechanism=guard; count=1; count_basis=minimum; note=protected-path shell writes,docs/agent-runs/phase-16/human-gate.md,6
+hook_blocks,"phase=16; actor=documentation-engineer and orchestrator; mechanism=guard; count=3; count_basis=minimum; note=zcat, batch edit, review report write",docs/agent-runs/phase-16/human-gate.md,14
+hook_blocks,phase=16b; actor=domain-engineer; mechanism=guard; count=1; count_basis=exact; note=command listing the test marker,docs/agent-runs/phase-16b/agent-report.md,25
+hook_blocks,"phase=16b; actor=domain-engineer; mechanism=guard; count=1; count_basis=exact; note=follow-up, marker listing",docs/agent-runs/phase-16b/agent-report.md,172
+hook_blocks,phase=16b; actor=rag-engineer; mechanism=guard; count=2; count_basis=exact; note=two commands,docs/agent-runs/phase-16b/agent-report.md,215
+hook_blocks,phase=16b; actor=orchestrator or agent; mechanism=guard; count=1; count_basis=exact; note=shell append of a report,docs/agent-runs/phase-16b/agent-report.md,345
+hook_blocks,phase=16b; actor=entity-resolution-engineer; mechanism=guard; count=2; count_basis=exact; note=two commands,docs/agent-runs/phase-16b/agent-report.md,451
+hook_blocks,phase=16b; actor=service-engineer; mechanism=guard; count=2; count_basis=exact; note=two commands,docs/agent-runs/phase-16b/agent-report.md,527
+hook_blocks,phase=16b; actor=infra-engineer; mechanism=guard; count=1; count_basis=exact; note=scripted KMS grant edit,docs/agent-runs/phase-16b/agent-report.md,707
+hook_blocks,phase=16b; actor=storage-engineer; mechanism=guard; count=2; count_basis=exact; note=repair summary,docs/agent-runs/phase-16b/agent-report.md,942
+hook_blocks,phase=16b; actor=entity-resolution-engineer; mechanism=guard; count=1; count_basis=exact; note=repair summary,docs/agent-runs/phase-16b/agent-report.md,950
+hook_blocks,phase=16b; actor=test-engineer; mechanism=guard; count=1; count_basis=exact; note=stat on the marker,docs/agent-runs/phase-16b/test-report.md,22
+hook_blocks,phase=16c; actor=infra-engineer; mechanism=guard; count=3; count_basis=minimum; note=delegation 1 list,docs/agent-runs/phase-16c/agent-report.md,165
+hook_blocks,phase=16c; actor=dataset-engineer; mechanism=guard; count=3; count_basis=exact; note=three compound commands,docs/agent-runs/phase-16c/agent-report.md,243
+hook_blocks,phase=16c; actor=hadoop-engineer; mechanism=guard; count=1; count_basis=exact; note=env dump,docs/agent-runs/phase-16c/agent-report.md,287
+hook_blocks,phase=16c; actor=hadoop-engineer; mechanism=permission; count=2; count_basis=exact; note=two bundled commands,docs/agent-runs/phase-16c/agent-report.md,288
+hook_blocks,phase=16c; actor=infra-engineer; mechanism=guard; count=4; count_basis=minimum; note=reported as 'several',docs/agent-runs/phase-16c/agent-report.md,487
+hook_blocks,phase=16c; actor=experiment-engineer; mechanism=guard; count=2; count_basis=exact; note=two commands,docs/agent-runs/phase-16c/agent-report.md,594
+hook_blocks,phase=16c; actor=infra-engineer; mechanism=guard; count=3; count_basis=exact; note=three commands,docs/agent-runs/phase-16c/agent-report.md,718
+hook_blocks,"phase=16c; actor=dataset-engineer; mechanism=guard; count=2; count_basis=exact; note=validate wrapper, sed",docs/agent-runs/phase-16c/agent-report.md,809
+hook_blocks,phase=16c; actor=unrecorded; mechanism=guard; count=1; count_basis=exact; note=inline Python edit,docs/agent-runs/phase-16c/agent-report.md,878
+hook_blocks,phase=16c; actor=unrecorded; mechanism=guard; count=2; count_basis=exact; note=live script names,docs/agent-runs/phase-16c/agent-report.md,931
+hook_blocks,"phase=16c; actor=unrecorded; mechanism=guard; count=3; count_basis=exact; note=grep, gold set, recursive delete",docs/agent-runs/phase-16c/agent-report.md,1020
+hook_blocks,"phase=16c; actor=dataset-engineer; mechanism=guard; count=2; count_basis=exact; note=search, scripted edit",docs/agent-runs/phase-16c/agent-report.md,1146
+hook_blocks,phase=16c; actor=unrecorded; mechanism=guard; count=2; count_basis=exact; note=read-only item,docs/agent-runs/phase-16c/agent-report.md,1379
+hook_blocks,"phase=16c; actor=unrecorded; mechanism=guard; count=2; count_basis=exact; note=grep, marker listing",docs/agent-runs/phase-16c/agent-report.md,1420
+hook_blocks,"phase=16c; actor=unrecorded; mechanism=guard; count=2; count_basis=exact; note=function run, rm -r",docs/agent-runs/phase-16c/agent-report.md,1545
+hook_blocks,phase=16c; actor=unrecorded; mechanism=guard; count=1; count_basis=exact; note=marker listing,docs/agent-runs/phase-16c/agent-report.md,1586
+hook_blocks,phase=16c; actor=infra-engineer; mechanism=guard; count=2; count_basis=exact; note=two read-only commands,docs/agent-runs/phase-16c/agent-report.md,1694
+hook_blocks,phase=16c; actor=test-engineer; mechanism=guard; count=3; count_basis=exact; note=three calls,docs/agent-runs/phase-16c/test-report.md,39
+ownership,phase=16b; category=landed; actor=service-engineer; description=recursive grep matched Terraform state files,docs/agent-runs/phase-16b/human-gate.md,19
+ownership,phase=16b; category=landed; actor=infra-engineer; description=guard-blocked KMS grant rewritten with the Edit tool,docs/agent-runs/phase-16b/human-gate.md,20
+ownership,phase=16b; category=landed; actor=storage-engineer; description=unfiltered recursive grep over infra/terraform,docs/agent-runs/phase-16b/human-gate.md,21
+ownership,phase=16c; category=landed; actor=infra-engineer; description=search touched tfvars/state paths,docs/agent-runs/phase-16c/human-gate.md,7
+interventions,phase=16; category=unplanned; description=redacted the account ID from two collected files and updated their checksums,docs/agent-runs/phase-16/human-gate.md,8
+interventions,phase=16; category=gate-action; description=scanned experiments/evaluation for account ID and credential patterns,docs/agent-runs/phase-16/human-gate.md,11
+interventions,phase=16b; category=gate-action; description=ran the two live provider tests,docs/agent-runs/phase-16b/human-gate.md,9
+interventions,phase=16b; category=process; description=agent reports condensed while archiving,docs/agent-runs/phase-16b/human-gate.md,22
+interventions,phase=16c; category=unplanned; description=ran a delegation command and renamed partial outputs,docs/agent-runs/phase-16c/human-gate.md,4
+interventions,phase=16c; category=process; description=re-review skipped under the time box,docs/agent-runs/phase-16c/human-gate.md,5
+interventions,phase=17; category=unplanned; description=redacted account ID and ALB hostname from tracked phase records,docs/agent-runs/phase-17/human-gate.md,5
+interventions,phase=16-partB; category=gate-action; description=applied the plan and ran deploy.sh (operator-reported),docs/agent-runs/phase-16-partB/human-notes.md,2
+interventions,phase=16-partB; category=unplanned; description=ran LoadMain from the laptop with hand-chosen heap (operator-reported),docs/agent-runs/phase-16-partB/human-notes.md,6
+interventions,phase=16-partB; category=unplanned; description=set five SCHOLARCHAIN_RAG_* limits by hand and reran ingest with more heap,docs/agent-runs/phase-16-partB/human-notes.md,8
+interventions,phase=16-partB; category=unplanned; description=emailed the instructor after the Neptune start was denied by the SCP (operator-reported),docs/agent-runs/phase-16-partB/human-notes.md,10
+repairs,phase=16; repair_rounds_documented=1; note=review REQUEST_CHANGES then re-review APPROVE,docs/agent-runs/phase-16/human-gate.md,13
+repairs,phase=16b; repair_rounds_documented=2; note=adversarial defect repair and review repair round 1,docs/agent-runs/phase-16b/agent-report.md,920
+repairs,phase=16c; repair_rounds_documented=1; note=one review repair; further follow-up work orders not counted,docs/agent-runs/phase-16c/human-gate.md,5

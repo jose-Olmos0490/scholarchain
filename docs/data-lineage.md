@@ -2,10 +2,11 @@
 
 Source dataset to answer, with the real paths and schema versions. State words
 (observed, not run, not wired) are defined in
-[architecture.md](architecture.md). The scale is a **bounded sample**: 24 DBLP
-works, 89 researchers, 334 coauthor edge rows over six windows. The course
-minimums (100,000 works, 1,000,000 edges, 10,000 embedded chunks) are **not
-met**.
+[architecture.md](architecture.md). Sections 3 to 7 describe the **bounded
+sample** (24 DBLP works, 89 researchers, 334 coauthor edge rows over six
+windows). The later real-data run is in
+[section 8](#8-real-data-run-2026-11-29). The course minimums (100,000 works,
+1,000,000 edges) are **not met**. Embedded chunks: TODO(human): vector count
 
 ## 1. Lineage chain
 
@@ -94,8 +95,9 @@ Quality metrics: [evaluation.md section 1](evaluation.md#1-entity-resolution).
 
 **Replayed 2026-11-27** with the corrected README command and no API key: run ID
 `run:500d8308...`, the same outcome counts, 0 pairs in the LLM band. The run ID
-changed with the code. The Spark replay in section 5 was not repeated over this
-run.
+changed with the code. Later code changes (Phases 16b and 16c) mean this ID is
+**stale**: a run on the current tree is expected to get another ID, which was
+not recomputed. The Spark replay in section 5 was not repeated over this run.
 
 ## 5. Spark (`scholarchain.spark.run.GraphPipeline`)
 
@@ -128,9 +130,10 @@ replayed runs above: run ID
 second replay gave the same run ID; Parquet file counts differed slightly, so
 file-level output is not byte-stable.
 
-The data served in dev comes from an earlier **local** run,
+The sample data loaded into dev in Phase 14 came from an earlier **local** run,
 `run:f6023de34a312366583b3eacbc2b2a689234cf1abe79e184fb66875bac297a60`
-(snapshot 2026-11-01, Spark code `a75b607`).
+(snapshot 2026-11-01, Spark code `a75b607`). The served-data run of
+2026-11-29 is in [section 8](#8-real-data-run-2026-11-29).
 
 ## 6. Stores (`scholarchain.storage.loader.LoadMain`)
 
@@ -144,7 +147,7 @@ rejects.
 | `dynamo` | graph read model (`pk`/`sk`), researcher metric cache, run ledger entry | 0 rejects | Observed: 843 read-model items ([phase-14 gate](agent-runs/phase-14/human-gate.md)) |
 | `s3` | Spark files under `run_id=<hex>/` | 458 objects planned | First attempt failed on a path bug; a later copy matches 21 of 21 tables ([evaluation.md 2.1](evaluation.md#21-input-and-copy-integrity)) |
 | `neptune-csv` | openCypher CSV under `neptune-export/run_id=<hex>/csv/` in the rag bucket | 221 node IDs, 435 relationships, 0 rejected rows | **No staged CSV appears** in the archived S3 listings |
-| `neptune` | starts the Neptune bulk load | not run | **No recorded load** |
+| `neptune` | starts the Neptune bulk load | not run | No load of the sample run recorded. The real-data load is in [section 8](#8-real-data-run-2026-11-29) |
 | S3 Vectors (`IngestMain` or embedding-worker) | `vector-key-v1` keys, `vector-metadata-v1` metadata, documents in S3 | not replayed (see below) | **No vector written** ([phase-15 gate](agent-runs/phase-15/human-gate.md)) |
 
 Not exported to the graph, because Spark produces no source table:
@@ -180,3 +183,25 @@ rows: 50 of 50 traced ([evaluation.md 2.9](evaluation.md#29-provenance-audit-of-
 evidence ID ([smoke log](agent-runs/phase-15/smoke-test-transcribed.log)). No
 evidence item, claim or verified answer has been observed from real data. The
 answer end of the lineage is demonstrated only by automated tests with fakes.
+
+## 8. Real-data run (2026-11-29)
+
+All stages ran **locally**; the EMR attempt failed. Sources:
+[evaluation.md section 10](evaluation.md#10-part-b-real-data-run-and-cloud-window-2026-11-29)
+and
+[local-pipeline-facts.json](../experiments/evaluation/raw/partB-83eadcc-20261129T215651Z/local-pipeline-facts.json).
+
+| Stage | Run ID | Code | Output |
+|---|---|---|---|
+| Input | DBLP snapshot 2026-11-01 plus committed enrichment samples | | capped at 30,000 works |
+| Hadoop | `run:b49e71ce6df224aa4850b38f44a2a530ca702757d4f4c7693a3404e48cb75e7d` | `5977cd7` | 29,924 DBLP works kept |
+| Entity resolution (`off`) | `run:6ae00d0464c1a9921d2545820b26c7ca6efa2903951dd48825432d8a2970cb4e` | `8f98ceb` | 787,738 pair decisions |
+| Spark | `run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e` | `8f98ceb` | 94,368 researchers, 224,113 edges (all years) |
+| Neptune CSV | same Spark run | | 128,737 nodes, 557,068 relationships, 0 rejects |
+| Neptune | | fallback loader task | `LOAD_COMPLETED`: 6,941,610 records, 94,368 duplicates, 0 parsing and insert errors (operator-reported; records are not node or edge counts; no run-ledger entry) |
+| DynamoDB | | | **partial** load |
+| S3 Vectors | | | TODO(human): vector count |
+| Answer | | revision 10 (older build) | no evidence-backed answer. The saved query and explain responses carry the sample run `run:f6023de3...`, not the Spark run above; the saved graph node carries the Spark run (operator demo evidence, to be copied into `docs/agent-runs/phase-16-partB/`) |
+
+The Spark outputs are not committed; their manifest checksums are in the file
+above.

@@ -1,0 +1,39 @@
+nohup: ignoring input
+[info] welcome to sbt 1.13.1 (Ubuntu Java 17.0.21.1)
+[info] loading settings for project scholarchain-build from plugins.sbt...
+[info] loading project definition from /home/olmos/scholarchain/project
+[info] loading settings for project root from build.sbt...
+[info] set current project to scholarchain (in build file:/home/olmos/scholarchain/)
+[info] running scholarchain.storage.loader.LoadMain --spark-output /home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k/spark/graph --run-id run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e --snapshot 2026-11-01 --targets dynamo,s3,neptune-csv --work-dir /tmp/load-live
+run=run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e snapshot=2026-11-01 mode=LIVE
+work dir: /tmp/load-live; rejects: /tmp/load-live/rejected-load.jsonl
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+buckets: graph=scholarchain-dev-graph-<ACCOUNT_ID>-us-east-2 aux=scholarchain-dev-rag-<ACCOUNT_ID>-us-east-2; read model table=scholarchain-dev-graph-read-model; run ledger table=scholarchain-dev-run-ledger
+== step dynamo
+   researcher                   rows=   94368 files=32
+   coauthored_with              rows=  449204 files=192
+   coauthored_with_support      rows=  453522 files=192
+   researcher_collaboration     rows=  196323 files=192
+   components                   rows=  196323 files=192
+   community_membership         rows=  196323 files=192
+   bridge_measures              rows=  196323 files=192
+   coreness                     rows=  196323 files=192
+   path_evidence                rows=      30 files=31
+   window_summary               rows=       6 files=11
+   researcher_window_change     rows=  151509 files=128
+   read model from DYNAMODB manifest: chunks=37622
+   researcher rows=94368 created=103952 unchanged=0 rejected=0
+   coauthored_with_support rows=453522 created=453522 unchanged=0 rejected=0
+   components rows=196323 created=196323 unchanged=0 rejected=0
+   community_membership rows=196323 created=196323 unchanged=0 rejected=0
+   skipped coauthored_with: not a graph read model table; another loader owns it
+   skipped researcher_collaboration: not a graph read model table; another loader owns it
+   skipped bridge_measures: not a graph read model table; another loader owns it
+   skipped coreness: not a graph read model table; another loader owns it
+   skipped path_evidence: not a graph read model table; another loader owns it
+   skipped window_summary: not a graph read model table; another loader owns it
+   skipped researcher_window_change: not a graph read model table; another loader owns it
+   connectivity: the DYNAMODB manifest lists no cross_community_edge table; cross-community counts stay NotFound
+   connectivityStored=false

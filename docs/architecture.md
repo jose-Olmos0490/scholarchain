@@ -1,7 +1,8 @@
 # ScholarChain architecture
 
-Phase 17, part 1. Written from the repository at commit `5862b7b` and the
-archived phase evidence. Related documents:
+Written from the repository at commit `5862b7b` and updated on 2026-11-29 for
+commit `83eadcc` and the archived evidence. The updates replayed nothing in the
+cloud. Related documents:
 [data lineage](data-lineage.md), [API reference](api-reference.md),
 [threat model](threat-model.md), [service limits](service-limits.md),
 [evaluation](evaluation.md), [ownership map](agents.md) (owned by
@@ -88,12 +89,12 @@ flowchart TD
     SP --> LD[LoadMain, run by the human from a shell]
     LD --> DDB[(DynamoDB: graph read model, metric cache, run ledger)]
     LD --> S3[(S3: Spark Parquet copy)]
-    LD -. neptune bulk load not recorded .-> NEP[(Neptune Serverless)]
-    SP -. IngestMain run by hand, 0 vectors written .-> VEC[(S3 Vectors, 5 indexes)]
+    LD -. bulk load by a fallback one-off task, once .-> NEP[(Neptune Serverless)]
+    SP -. IngestMain run by hand .-> VEC[(S3 Vectors, 5 indexes)]
     Q[SQS embedding queue] -. no producer in the code .- SP
     LT[load-tests experiment C] --> Q
     Q --> EW[ECS embedding-worker]
-    EW -. Bedrock rejected every item .-> VEC
+    EW -. no successful write recorded .-> VEC
 
     C[Client, one allowed IP] -->|plain HTTP in dev| ALB[ALB]
     ALB --> QA[ECS query-api :8080]
@@ -101,7 +102,7 @@ flowchart TD
     QA --> DDB
     QA -.-> NEP
     QA -.-> VEC
-    QA -. blocked for this account .-> BR[Amazon Bedrock]
+    QA -. no live workflow call recorded .-> LLM[Anthropic API and Voyage AI, via NAT]
     GE -.-> NEP
     GE --> DDB
 ```
@@ -110,17 +111,18 @@ flowchart TD
 
 | Component | State | Evidence |
 |---|---|---|
-| Hadoop MapReduce pipeline | Observed locally on committed samples. **Not run on EMR** | Replayed for this document (see [README](../README.md#replay-record)); [EMR listing empty](../experiments/evaluation/raw/partA-1b0e893-20261126T014300Z/aws/emr-list-clusters.json) |
-| Entity resolution | Observed locally, deterministic **fake** adjudicator only. No EMR entry point | [evaluation.md section 1](evaluation.md#1-entity-resolution); [phase-12 gate, M8](agent-runs/phase-12/human-gate.md) |
-| Spark graph analytics | Observed locally. **Not run on EMR** | [evaluation.md section 2](evaluation.md#2-graph-correctness) |
-| EMR cluster, Step Functions pipeline | Terraform exists (`enable_emr`); not created | [infra README](../infra/terraform/README.md), [phase-12 gate](agent-runs/phase-12/human-gate.md) |
-| DynamoDB load of the serving run | Observed (843 items) | [phase-14 gate, update](agent-runs/phase-14/human-gate.md), [load-live.log](agent-runs/phase-14b/load-live.log) |
+| Hadoop MapReduce pipeline | Observed locally on samples and on real DBLP (30,000-work cap). **No EMR run** | [phase-16c report](agent-runs/phase-16c/agent-report.md) |
+| Entity resolution | Observed locally: `fake` adjudicator on samples, `off` on real data. No EMR entry point | [evaluation.md 1](evaluation.md#1-entity-resolution) and [10.2](evaluation.md#102-entity-resolution-on-real-data) |
+| Spark graph analytics | Observed locally on samples and real data. **No EMR run** | [evaluation.md 10.3](evaluation.md#103-graph-built-from-real-data) |
+| EMR cluster, Step Functions pipeline | Cluster attempted 2026-11-29 and **failed** (`ec2:CreateVpcEndpoint` denied) | [status](agent-runs/phase-16-partB/raw/emr-failure-j-009638610IM4DPX6TO6E.json) |
+| DynamoDB load | Sample run: 843 items. Real-data run: **partial** | [evaluation.md 10.5](evaluation.md#105-loads-and-embeddings) |
 | S3 copy of Spark output | First attempt failed; a later copy matched the local manifest for 21 of 21 tables | [load-live.log](agent-runs/phase-14b/load-live.log), [evaluation.md 2.1](evaluation.md#21-input-and-copy-integrity) |
-| Neptune | Cluster applied. **No bulk load and no graph query result is recorded.** The loader step exists (`LoadMain --targets neptune`) | [phase-14 gate](agent-runs/phase-14/human-gate.md); the S3 listings in [graph/](../experiments/evaluation/raw/partA-1b0e893-20261126T014300Z/graph/) show no `neptune-export/` object |
-| S3 Vectors | Bucket and 5 indexes applied. **No vector write observed** (experiment C: 0 written) | [phase-15 gate](agent-runs/phase-15/human-gate.md), [evaluation.md 3](evaluation.md#3-performance-and-elasticity) |
-| Bedrock (embedding, planner, synthesis) | **Blocked** account-wide (`NOT_AUTHORIZED`). No live model call has succeeded | [bedrock-evidence.txt](agent-runs/phase-15/bedrock-evidence.txt) |
-| query-api, graph-evidence-api | Observed running on ECS (1 task each at last deploy, commit `3c3e1a1`) | [deploy report](agent-runs/phase-15/deploy-report-3c3e1a1.md) |
-| Evidence-backed query answer | **Never observed.** Smoke 7 of 8; the `evidence` check fails | [smoke log](agent-runs/phase-15/smoke-test-transcribed.log) |
+| Neptune | Real-data bulk load completed (fallback task, manual network fix); a node read through the API | [evaluation.md 10.5](evaluation.md#105-loads-and-embeddings), [INC-20261129](incidents/INC-20261129-cloud-window.md) |
+| S3 Vectors | 0 vectors at the last report. TODO(human): vector count | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
+| Bedrock | **Blocked** account-wide (`NOT_AUTHORIZED`) | [bedrock-evidence.txt](agent-runs/phase-15/bedrock-evidence.txt) |
+| Anthropic and Voyage (instructor-approved) | One live test each passed. No live query workflow recorded | [phase-16b gate](agent-runs/phase-16b/human-gate.md) |
+| query-api, graph-evidence-api | Revision 10 (older `3c3e1a1` image). The `83eadcc` revision 12 could not start (operator-reported) | [evaluation.md 10.6](evaluation.md#106-deployment-plan-and-emr) |
+| Evidence-backed query answer | **Never observed.** 2026-11-29: ranking queries abstained; synthesis 502 on revision 10 (blocked Bedrock, human-stated); smoke test failed | [evaluation.md 10.4](evaluation.md#104-retrieval-and-answer-quality) |
 | embedding-worker | Scaled 0 to 2 to 0 once; processed no item successfully | [experiment C report](agent-runs/phase-15/experiment-C-report.md) |
 | Embedding queue producer | **Not implemented**: nothing in the application enqueues work items | [infra README, mismatch 1](../infra/terraform/README.md) |
 | Researcher name directory, edge support, analytics readers | Wired to the DynamoDB graph read model | `modules/services/src/main/scala/scholarchain/services/entrypoint/QueryApiMain.scala` |
@@ -169,9 +171,9 @@ Design points:
 
 | Service | Port | Routes | Needs |
 |---|---|---|---|
-| query-api | 8080 | `/v1/query`, `/v1/jobs/...`, `/v1/explain/...` | DynamoDB, Neptune, S3, S3 Vectors, Bedrock, Secrets Manager |
+| query-api | 8080 | `/v1/query`, `/v1/jobs/...`, `/v1/explain/...` | DynamoDB, Neptune, S3, S3 Vectors, the selected model providers, Secrets Manager |
 | graph-evidence-api | 8081 | `/v1/graph/...`, `/v1/evidence/...` | Neptune, DynamoDB, Secrets Manager |
-| embedding-worker | 8082 | health only | SQS, S3, DynamoDB, S3 Vectors, Bedrock |
+| embedding-worker | 8082 | health only | SQS, S3, DynamoDB, S3 Vectors, the embedding provider, Secrets Manager |
 
 | Store | Role |
 |---|---|

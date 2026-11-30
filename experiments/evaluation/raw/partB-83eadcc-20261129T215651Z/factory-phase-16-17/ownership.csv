@@ -1,0 +1,5 @@
+phase,category,actor,description,needs_confirmation,source_file,source_line,anchor
+16b,landed,service-engineer,recursive grep matched Terraform state files,yes,docs/agent-runs/phase-16b/human-gate.md,19,service-engineer's recursive grep matched
+16b,landed,infra-engineer,guard-blocked KMS grant rewritten with the Edit tool,yes,docs/agent-runs/phase-16b/human-gate.md,20,infra-engineer rewrote a guard-blocked KMS grant
+16b,landed,storage-engineer,unfiltered recursive grep over infra/terraform,yes,docs/agent-runs/phase-16b/human-gate.md,21,storage-engineer ran an unfiltered recursive grep
+16c,landed,infra-engineer,search touched tfvars/state paths,yes,docs/agent-runs/phase-16c/human-gate.md,7,infra-engineer search touched tfvars/state paths

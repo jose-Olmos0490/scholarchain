@@ -93,8 +93,9 @@ Source: [Titan Text Embeddings models](https://docs.aws.amazon.com/bedrock/lates
 | Output dimensions | 1,024 (default), 512, 256 |
 
 Account request quotas (requests per minute) were **not checked**. The account
-cannot invoke Bedrock at all (section 3). Quotas and limits for the synthesis
-model were **not checked**.
+cannot invoke Bedrock at all (section 3), so the project uses Anthropic and
+Voyage AI instead (instructor-approved). Those are not AWS services; their
+documented limits were **not checked**. The one observed limit is in section 3.
 
 ### Application Load Balancer
 
@@ -119,9 +120,9 @@ configured sizes are 0.5 vCPU/1 GB and 1 vCPU/2 GB.
 | Neptune Serverless | listed | [Serverless constraints](https://docs.aws.amazon.com/neptune/latest/userguide/neptune-serverless.html), checked 2026-11-25 |
 | Titan Text Embeddings V2, in-Region | listed | [Model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-titan-text-embeddings-v2.html), checked 2026-11-25. Listing is not account access |
 | S3 Vectors | **documentation row not verified** (the page's table was truncated when read) | Observed instead: vector bucket and 5 indexes applied ([phase-14 gate](agent-runs/phase-14/human-gate.md)). [Regions page](https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-vectors-regions-quotas.html) |
-| EMR release `emr-spark-8.1.0` | **Region availability not verified** | [Release page](https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark810-release.html), checked 2026-11-25: Spark 4.1.1, Scala 2.13.17, matching the build. No cluster was ever created. Whether the label is accepted for EMR on EC2 clusters is unverified |
+| EMR release `emr-spark-8.1.0` | **Region availability not verified** | [Release page](https://docs.aws.amazon.com/emr/latest/ReleaseGuide/emr-spark810-release.html), checked 2026-11-25: Spark 4.1.1, Scala 2.13.17, matching the build. No job has run on EMR: the 2026-11-29 cluster terminated at creation (section 3). Whether the release runs the jobs is unverified |
 | ECS, ECR, DynamoDB, SQS, ALB, KMS, Secrets Manager, CloudWatch, S3 | **not checked in documentation** | Observed: applied in us-east-2 ([phase-14 gate](agent-runs/phase-14/human-gate.md)) |
-| Step Functions | **not checked**, not created | only with `enable_emr` |
+| Step Functions | **not checked** in documentation | only with `enable_emr`; the 2026-11-29 plan created its IAM role; no successful execution recorded |
 
 ## 3. Account restrictions observed (not documented quotas)
 
@@ -130,6 +131,16 @@ configured sizes are 0.5 vCPU/1 GB and 1 vCPU/2 GB.
 | Resource creation denied outside the permitted Region by organization policy | [denied-actions.txt](agent-runs/phase-14/logs/denied-actions.txt) |
 | Free account plan rejected the Neptune engine and backup retention; upgraded to Paid | [phase-14 gate](agent-runs/phase-14/human-gate.md) |
 | Bedrock `authorizationStatus: NOT_AUTHORIZED` for Titan Embed V2, Cohere Embed v4 and Nova Micro in us-east-1, us-east-2 and us-west-2; `InvokeModel` returns `ValidationException: Operation not allowed`; IAM and organization policy simulation says allowed | [bedrock-evidence.txt](agent-runs/phase-15/bedrock-evidence.txt) |
+
+Observed 2026-11-29:
+
+| Restriction | Evidence |
+|---|---|
+| EMR service role lacks `ec2:CreateVpcEndpoint`; cluster `TERMINATED_WITH_ERRORS` | [status](agent-runs/phase-16-partB/raw/emr-failure-j-009638610IM4DPX6TO6E.json) |
+| Account spend limit paused resources; `rds:StartDBCluster` denied by the pause SCP; limit then raised to 50 USD | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json); the start denial also in [human-notes.md](agent-runs/phase-16-partB/human-notes.md) |
+| Voyage HTTP 429; operator attributes it to a free-tier limit of 3 requests and 10,000 tokens per minute | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
+| Neptune could not reach S3: its security group had no egress rule (a project configuration defect, not a service limit) | operator-reported, [INC-20261129](incidents/INC-20261129-cloud-window.md) |
+| DynamoDB load about 2,000 items per minute from one laptop client (a client rate, not a service limit) | operator-reported, [human-notes.md](agent-runs/phase-16-partB/human-notes.md) |
 
 ## 4. Not checked
 

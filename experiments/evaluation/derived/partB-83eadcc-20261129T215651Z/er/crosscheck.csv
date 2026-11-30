@@ -1,0 +1,5 @@
+outcome,summary_count,decision_file_lines,equal
+accepted,6130,6130,yes
+conflict,76,76,yes
+rejected,144765,144765,yes
+unresolved,636767,636767,yes

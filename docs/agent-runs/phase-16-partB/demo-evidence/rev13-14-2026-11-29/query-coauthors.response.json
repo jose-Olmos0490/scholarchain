@@ -1,0 +1,1 @@
+{"error":{"code":"UNPROCESSABLE","status":422,"message":"the request was refused by the runtime","retryable":false,"reason":"MODEL_OUTPUT_INVALID","details":{"stage":"synthesis"}},"requestId":"req-05f03318c62340f69ded1938f5200a86","traceId":"trace-71d93e0e9fc140fcba1b14a3cbabf2aa"}

@@ -1,0 +1,7 @@
+phase,agent,blocked_on,archived_verbatim,needs_confirmation,source_file,source_line,anchor
+16b,test-engineer,"rag-engineer, entity-resolution-engineer",yes,yes,docs/agent-runs/phase-16b/test-report.md,78,"BLOCKED-ON OWNER: rag-engineer (D1, D3, D4, D6, D7)"
+16b,rag-engineer,entity-resolution-engineer,yes,yes,docs/agent-runs/phase-16b/agent-report.md,864,"BLOCKED-ON OWNER: entity-resolution-engineer (D2, D5)"
+16c,test-engineer,"infra-engineer, human architect",yes,yes,docs/agent-runs/phase-16c/test-report.md,124,BLOCKED-ON OWNER: infra-engineer (defect 1)
+16c,hadoop-engineer,entity-resolution-engineer,yes,yes,docs/agent-runs/phase-16c/agent-report.md,413,BLOCKED-ON OWNER: entity-resolution-engineer (plus a human decision
+16c,infra-engineer,orchestrator (sequencing),yes,yes,docs/agent-runs/phase-16c/agent-report.md,527,BLOCKED-ON OWNER: orchestrator (sequencing
+16c,dataset-engineer,infra-engineer,yes,yes,docs/agent-runs/phase-16c/agent-report.md,828,BLOCKED-ON OWNER: infra-engineer (`scripts/run-bounded-pipeline.sh`)

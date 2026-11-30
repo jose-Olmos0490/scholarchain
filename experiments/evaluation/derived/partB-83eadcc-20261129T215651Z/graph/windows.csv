@@ -1,0 +1,7 @@
+allYearsWindow,coauthorEdgeCount,communityCount,componentCount,largestComponentSize,maxCoreness,oversizeTeamWorkCount,researcherCount,selfPairsDropped,singletonComponentCount,windowEndYear,windowStartYear,workCount,source
+True,224113,24167,18573,19304,183,0,94368,0,2427,2025,2000,29787,local-pipeline-facts.json
+False,8614,2533,2485,16,15,0,6860,0,511,2005,2000,2664,local-pipeline-facts.json
+False,16683,3741,3611,25,15,0,11368,0,509,2010,2006,3958,local-pipeline-facts.json
+False,29176,5044,4823,53,22,0,16988,0,576,2015,2011,5359,local-pipeline-facts.json
+False,69725,6868,6374,221,183,0,25940,0,558,2020,2016,7399,local-pipeline-facts.json
+False,100893,9418,7744,3401,43,0,40799,0,562,2025,2021,10407,local-pipeline-facts.json

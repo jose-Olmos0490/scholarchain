@@ -1,0 +1,26 @@
+{
+  "nodeId": "researcher:orcid:e99e55e41ed84b6b66668d31c66e830e85734930f6c5df8bd6753e9fd7b6c844",
+  "nodeType": "Researcher",
+  "displayName": "REDACTED",
+  "orcid": "REDACTED",
+  "metrics": {
+    "window": "2000-2025",
+    "publicationCount": 3,
+    "distinctCoauthorCount": 27,
+    "totalCoauthorOccurrences": 27,
+    "averageCoauthorsPerPaper": 9,
+    "maximumCoauthorsOnOnePaper": 14,
+    "weightedDegree": 27,
+    "componentId": "researcher:orcid:000b5bef924a75105bfb1785d36822541393efdbf6554cb7be1cde221ccd49ba",
+    "communityId": "researcher:orcid:e99e55e41ed84b6b66668d31c66e830e85734930f6c5df8bd6753e9fd7b6c844",
+    "bridgeScore": null,
+    "coreness": 14,
+    "metricVersion": "sc-collaboration-metrics-v1"
+  },
+  "provenance": {
+    "runId": "run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e"
+  },
+  "links": {
+    "neighbors": "/v1/graph/nodes/researcher:orcid:e99e55e41ed84b6b66668d31c66e830e85734930f6c5df8bd6753e9fd7b6c844/neighbors"
+  }
+}

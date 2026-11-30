@@ -1,0 +1,13 @@
+measure,value,source
+integrity_reject rows,0,local-pipeline-facts.json
+integrity reject reasons listed,0,local-pipeline-facts.json
+self pairs dropped,0,local-pipeline-facts.json
+W/T invariant failures,0,local-pipeline-facts.json
+identity conflicts (groups),84,local-pipeline-facts.json
+identity conflicts: MULTIPLE_DBLP_AUTHOR_KEYS,72,local-pipeline-facts.json
+identity conflicts: MULTIPLE_ORCIDS,14,local-pipeline-facts.json
+identity groups: CONFLICT_SPLIT,84,local-pipeline-facts.json
+identity groups: MERGED,3064,local-pipeline-facts.json
+identity groups: UNLINKED,91210,local-pipeline-facts.json
+researchers by ID source: ORCID,2281,local-pipeline-facts.json
+researchers by ID source: SCHOLARCHAIN_FALLBACK,92087,local-pipeline-facts.json

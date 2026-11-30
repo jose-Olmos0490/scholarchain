@@ -1,0 +1,12 @@
+phase,category,description,needs_confirmation,source_file,source_line,anchor
+16,unplanned,redacted the account ID from two collected files and updated their checksums,yes,docs/agent-runs/phase-16/human-gate.md,8,Account ID redacted by the human
+16,gate-action,scanned experiments/evaluation for account ID and credential patterns,yes,docs/agent-runs/phase-16/human-gate.md,11,Human scan
+16b,gate-action,ran the two live provider tests,yes,docs/agent-runs/phase-16b/human-gate.md,9,Live tests (run by me
+16b,process,agent reports condensed while archiving,yes,docs/agent-runs/phase-16b/human-gate.md,22,Evidence fidelity
+16c,unplanned,ran a delegation command and renamed partial outputs,yes,docs/agent-runs/phase-16c/human-gate.md,4,Manual actions: I ran the delegation 2 command
+16c,process,re-review skipped under the time box,yes,docs/agent-runs/phase-16c/human-gate.md,5,Re-review skipped
+17,unplanned,redacted account ID and ALB hostname from tracked phase records,yes,docs/agent-runs/phase-17/human-gate.md,5,Account ID and ALB hostname redacted
+16-partB,gate-action,applied the plan and ran deploy.sh (operator-reported),yes,docs/agent-runs/phase-16-partB/human-notes.md,2,Applied by the human
+16-partB,unplanned,ran LoadMain from the laptop with hand-chosen heap (operator-reported),yes,docs/agent-runs/phase-16-partB/human-notes.md,6,DynamoDB load: LoadMain
+16-partB,unplanned,set five SCHOLARCHAIN_RAG_* limits by hand and reran ingest with more heap,yes,docs/agent-runs/phase-16-partB/human-notes.md,8,values set by hand
+16-partB,unplanned,emailed the instructor after the Neptune start was denied by the SCP (operator-reported),yes,docs/agent-runs/phase-16-partB/human-notes.md,10,Instructor emailed

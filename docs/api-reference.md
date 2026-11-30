@@ -16,6 +16,15 @@ returned 200 without evidence IDs
 
 There is no OpenAPI document; the contract is Markdown plus JSON examples.
 
+**Two builds.** This page describes the **current code**. On 2026-11-29 the
+`83eadcc` image could not start, so the current code has **not** been observed
+deployed. The dev services ran an **older build (revision 10)** with a known
+defect: `GET /v1/graph/nodes/{nodeId}/neighbors` returns 400
+`parameter 'windowStartYear' is required` without the window parameters (operator
+demo evidence, `graph-neighbors.json`, to be copied into
+`docs/agent-runs/phase-16-partB/`) and a Cask `Unknown arguments` 400 with them
+(operator-reported). The route is therefore unusable on revision 10.
+
 ## 1. Headers
 
 | Direction | Header | Meaning |

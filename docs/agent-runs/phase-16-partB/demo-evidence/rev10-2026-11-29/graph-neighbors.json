@@ -1,0 +1,1 @@
+{"error":{"code":"BAD_REQUEST","status":400,"message":"parameter 'windowStartYear' is required","retryable":false,"reason":"MISSING_PARAMETER"},"requestId":"req-cd9b9aecc1a04c278f38c2e3b9d5c1d0","traceId":"trace-cbd0b4d47d784972a9eae386aad33df4"}

@@ -1,0 +1,13 @@
+measure,value,source
+neptune CSV node IDs,128737,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+neptune node rows implied by load manifest,128737,local-pipeline-facts.json
+neptune CSV relationships,557068,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+neptune relationship rows implied by load manifest,557068,local-pipeline-facts.json
+neptune CSV files validated,9,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+neptune CSV rejected rows,0,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+neptune CSV objects uploaded in this invocation,0,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+neptune CSV objects skipped as present,10,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+S3 objects created in this invocation,0,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+S3 objects skipped as present,2163,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+ledger 'already recorded' lines,2,docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+Neptune bulk load started by this invocation,no,docs/agent-runs/phase-16-partB/raw/load-s3nep.log

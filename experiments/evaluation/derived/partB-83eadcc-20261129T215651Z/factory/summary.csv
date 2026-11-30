@@ -1,0 +1,18 @@
+measure,phases_00_15,phases_16_17,total,needs_human_confirmation
+BLOCKED-ON results,14,6,20,yes
+guard block events (approximate),60,57,117,yes
+stop-hook block events (approximate),2,0,2,yes
+permission block events (approximate),3,2,5,yes
+ownership or authority: blocked-write,5,not coded,5 (00-15 only),yes
+ownership or authority: refused-by-agent,3,not coded,3 (00-15 only),no
+ownership or authority: landed,4,4,8,yes
+ownership or authority: unresolved,2,not coded,2 (00-15 only),yes
+manual interventions: unplanned,21,6,27,yes
+manual interventions: gate-action,5,3,8,yes
+manual interventions: process,3,2,5,yes
+repair rounds documented,32,4,36,yes
+review finding rows: critical,0,2,2,yes
+review finding rows: blocker,0,0,0,yes
+review finding rows: major,46,7,53,yes
+review finding rows: minor,153,33,186,yes
+review finding rows: nit,17,0,17,yes

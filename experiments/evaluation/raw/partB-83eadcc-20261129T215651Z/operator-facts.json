@@ -1,0 +1,37 @@
+[
+ {
+  "topic": "emr",
+  "statement": "EMR attempt ended TERMINATED_WITH_ERRORS because the service role lacks ec2:CreateVpcEndpoint; not retried",
+  "backing": "work order; emr-failure json backs state and reason"
+ },
+ {
+  "topic": "deploy",
+  "statement": "plan dev-83eadcc applied with 0 stateful replacements; deploy.sh pushed SHA-tagged images (revision 12)",
+  "backing": "work order; plan summary and deploy record back counts and revision"
+ },
+ {
+  "topic": "dynamo",
+  "statement": "DynamoDB load streams at about 2,000 items per minute from one laptop client; partial at the deadline",
+  "backing": "work order and human-notes; no raw file records a rate"
+ },
+ {
+  "topic": "embeddings",
+  "statement": "IngestMain with Voyage voyage-4-lite into S3 Vectors, --limit 10000; final count TODO (human)",
+  "backing": "work order and human-notes; no raw log"
+ },
+ {
+  "topic": "rag-limits",
+  "statement": "SCHOLARCHAIN_RAG_ MAX_UNTRUSTED_CODE_POINTS=1000, MAX_ABSTRACT_CODE_POINTS=4000, MAX_TOKENS=512, CHUNK_TOKENS=256, CHUNK_OVERLAP_TOKENS=32, set by hand",
+  "backing": "human-notes; no raw file"
+ },
+ {
+  "topic": "neptune",
+  "statement": "cluster found STOPPED; rds:StartDBCluster denied by the organization SCP; instructor emailed",
+  "backing": "work order and current human-notes; no raw file. An earlier version of human-notes read by this agent said 'started by hand 2026-11-29T21:42:58Z'; that line was replaced during this work order"
+ },
+ {
+  "topic": "readyz",
+  "statement": "services fail /readyz only on the neptune check; the ECS circuit breaker kept them on revision 10",
+  "backing": "work order and current human-notes; no raw file. The deploy record lists revision 12 (previous 10)"
+ }
+]

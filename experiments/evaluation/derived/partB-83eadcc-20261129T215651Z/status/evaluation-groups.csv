@@ -1,0 +1,22 @@
+group,item,status,reason_category,reason_or_pointer
+1 entity resolution,"precision, recall, F1, confusion matrix, by path, on the gold set",RUN IN PART A,-,experiments/evaluation/derived/partA-1b0e893-20261126T014300Z/er/; not rerun
+1 entity resolution,"unresolved rate and decisions by path, real-data run",REPORTED HERE,-,er/decisions.csv
+1 entity resolution,"precision, recall, F1 on the real-data run",NOT RUN,other (evidence),no human labels for pairs of this run in experiments/evaluation/labels/ or the evidence
+1 entity resolution,LLM adjudication of the pairs in the LLM band,NOT RUN,to be confirmed by human,adjudicator was off for this run (er-summary.json); why it was off is not recorded
+2 graph correctness,"integrity rejects, W/T invariant, identity conflicts, real-data run",REPORTED HERE,-,graph/integrity-and-identity.csv
+2 graph correctness,"known small-graph tests; duplicate, orphan, support, provenance audit (sample run)",RUN IN PART A,-,partA derived/graph/ and derived/tests/; not rerun at 83eadcc
+2 graph correctness,"duplicate rate, orphan rate, edge support rate, provenance audit, real-data run",NOT RUN,deadline,not computed when this bundle was built (time box; memory reserved for the live loads)
+3 retrieval,"recall@K, precision@K, MRR, nDCG for graph-only, vector-only, fused",NOT RUN,other (evidence),"no human relevance labels in experiments/evaluation/labels/. The manual queries and the failed smoke test of 2026-11-29 (operator-reported) are not an evaluation. Also recorded, not established as the reason: 0 vectors at the last report"
+3 retrieval,OpenSearch comparison (optional),NOT RUN,other (evidence),the optional OpenSearch tier is not implemented (docs/architecture.md)
+4 answer quality,"claim support, edge/path/publication validity, identifier and numeric accuracy, contradiction rate, abstention, human rating",NOT RUN,other (evidence),"no rated answers or expected answers in experiments/evaluation/labels/. The manual queries and the failed smoke test of 2026-11-29 (operator-reported) are not an evaluation. Also recorded, not established as the reason: 0 vectors at the last report"
+5 performance and elasticity,"scaling, drain time, errors (Experiment C, 2026-11-25)",RUN IN PART A,-,partA derived/perf/; that run FAILED with NO_VECTORS_WRITTEN
+5 performance and elasticity,"query throughput, p50, p95, p99, error rate",NOT RUN,other (evidence),Experiment D manifest not approved; why it was not approved is to be confirmed by human
+5 performance and elasticity,recovery time,NOT RUN,other (evidence),Experiment F manifest is blocked (no staged run of its own) and not approved
+5 performance and elasticity,estimated cost of the Part B window,NOT RUN,to be confirmed by human,"no cost record in the evidence; the USD 50 figure is a spend limit, not a cost"
+6 agentic factory,"BLOCKED-ON, findings, repairs, interventions, blocks (phases 00-17)",REPORTED HERE,-,factory/; counts not confirmed by a human
+6 agentic factory,first-pass acceptance by agent,PARTIAL,-,phases 00-15 only; phases 16-17 not coded (needs human rulings)
+6 agentic factory,artifacts needing substantial human rewrite,PARTIAL,-,Part A coded none for 00-15; not coded for 16-17
+7 reproducibility,clean-checkout build,RUN IN PART A,-,at 1b0e893 only; not rerun at 83eadcc
+7 reproducibility,replay of the bounded pipeline with output comparison,NOT RUN,to be confirmed by human,no reason recorded in the evidence
+7 reproducibility,deployment from approved plan,REPORTED HERE,-,deploy/facts.csv; partly failed: the 83eadcc revision 12 could not start and revision 10 served; smoke test failed (operator-reported)
+7 reproducibility,regenerate reported tables,REPORTED HERE,-,experiments/evaluation/regenerate-part-b.sh <run-id>

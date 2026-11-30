@@ -1,0 +1,1 @@
+{"error":{"code":"DOWNSTREAM_FAILURE","status":502,"message":"a workflow stage failed","retryable":false,"reason":"STAGE_FAILED","details":{"stage":"synthesis"}},"requestId":"req-82e786ffc3fa48898eea393ebc229e11","traceId":"trace-2280c299e5974bf0be46b47c017a955e"}

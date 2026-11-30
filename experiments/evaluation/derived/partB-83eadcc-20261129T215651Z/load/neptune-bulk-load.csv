@@ -1,0 +1,8 @@
+measure,value,source
+status,LOAD_COMPLETED,later-operator-facts (operator-reported; no raw log)
+totalRecords,6941610,later-operator-facts (operator-reported; no raw log)
+totalDuplicates,94368,later-operator-facts (operator-reported; no raw log)
+parsingErrors,0,later-operator-facts (operator-reported; no raw log)
+insertErrors,0,later-operator-facts (operator-reported; no raw log)
+totalTimeSpentSeconds,1412,later-operator-facts (operator-reported; no raw log)
+failOnError,FALSE,later-operator-facts (operator-reported; no raw log)

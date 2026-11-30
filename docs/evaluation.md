@@ -1,7 +1,12 @@
 # ScholarChain evaluation
 
-**DRAFT. Revised after code review; not re-reviewed. Part A (offline) only.**
-Retrieval quality and answer quality are pending Part B.
+Part A (offline, 2026-11-25) is sections 0 to 9. Its text was reviewed and
+approved ([phase-16 gate](agent-runs/phase-16/human-gate.md)). Part B
+(2026-11-29) is [section 10](#10-part-b-real-data-run-and-cloud-window-2026-11-29).
+A [code review](agent-runs/phase-17/review-report.md) of an earlier draft of
+section 10 returned `REQUEST_CHANGES`; its major findings were repaired and no
+re-review is recorded.
+Retrieval quality and answer quality were **not run**.
 
 ## 0. Scope, evidence and reading rules
 
@@ -369,6 +374,9 @@ author name at its position in the committed excerpt
 
 ## 3. Performance and elasticity
 
+Sections 3 to 5 are the Part A record as of 2026-11-25. For the state on
+2026-11-29 see [section 10](#10-part-b-real-data-run-and-cloud-window-2026-11-29).
+
 Phase 15 Experiment C (embedding backlog) is the only performance experiment
 that ran. It ran once, on commit `6ce56c9`
 ([run summary](../experiments/derived/C-embedding-backlog/C-embedding-backlog-6ce56c9-20261125T171458Z/summary.md)).
@@ -482,7 +490,10 @@ Query-path performance and EMR elasticity were not measured.
 
 - **Acknowledged rejects are a recorded defect.** The gate lists "rejected items
   acknowledged instead of retried/dead-lettered" as a new defect and carries it
-  forward as an open item.
+  forward as an open item. **Later:** Phase 16b changed the code so that
+  content-only rejects are dead-lettered on first receipt
+  ([phase-16b review](agent-runs/phase-16b/review-report.md)). This has **not
+  been run live**.
 - **Recorded cause of the failure: a Bedrock account block.** The gate first
   recorded a Bedrock `ValidationException` with unknown cause. It later records
   an account-wide block (`NOT_AUTHORIZED` for the models checked, in three US
@@ -737,11 +748,11 @@ Sources: [entity-resolution known limitations](../modules/entity-resolution/KNOW
 | T2 | 2 | MAJOR | Neptune rows read with silent defaults (provenance loss) |
 | T3 | 1 | MINOR | `directCoauthors` skips the window check |
 | T4 | 1 | MAJOR | JSON null record throws a NullPointerException |
-| T5 | 1 | MINOR, policy pending | Credential-shaped SDK text in storage errors |
-| T6 | 1 | MINOR, policy pending | Embedder exception text in ingest rejects |
+| T5 | 1 | MINOR, policy undecided | Credential-shaped SDK text in storage errors |
+| T6 | 1 | MINOR, policy undecided | Embedder exception text in ingest rejects |
 | T7 | 1 | MAJOR | Asynchronous job can stay `RUNNING` forever |
 | T8 | 1 | MINOR (latent) | Neighbors response overstates depth |
-| T9 | 1 | MINOR, policy pending | Model property name echoed in a rejection |
+| T9 | 1 | MINOR, policy undecided | Model property name echoed in a rejection |
 | T10 | 1 | MINOR | Non-UTF-8 input throws |
 | T11 | 2 | MAJOR | Chunker splits on ASCII whitespace only |
 | T12 | 1 | MINOR | Poison message coerces a numeric `runId` |
@@ -888,11 +899,14 @@ confirmed that redaction was the only change.
 
 ## 6. Retrieval quality
 
-**Pending Part B.**
+**NOT RUN.** No recall@K, precision@K, MRR or nDCG exists for graph-only,
+vector-only or fused retrieval. See [10.4](#104-retrieval-and-answer-quality).
 
 ## 7. Answer quality
 
-**Pending Part B.**
+**NOT RUN.** No claim-support rate, validity, accuracy, contradiction,
+abstention or human-rating result exists. See
+[10.4](#104-retrieval-and-answer-quality).
 
 ## 8. Negative results and threats to validity
 
@@ -951,7 +965,7 @@ Security and deployment
     not resolved.
 22. **Phase record:** the API token was sent over plain HTTP. Token rotation,
     existing log material, the Neptune audit log and ALB TLS were still open.
-23. **Phase record:** smoke passed only 7 of 8 checks on both Phase 15 deploys,
+23. † **Phase record:** smoke passed only 7 of 8 checks on both Phase 15 deploys,
     including the one live when observed. The `6ce56c9` deploy report status is
     FAILED (also in the Part A raw data).
 
@@ -960,8 +974,8 @@ Agentic factory
 24. `factory-counts.csv` is an unedited copy of the needs-confirmation list, not
     a human ruling. The automated counts are accepted as reported; flagged rows
     remain unverified (human gate).
-25. 22 of 30 classified primary work orders were not accepted first pass.
-26. Four ownership or authority violations are recorded as landed, including
+25. † 22 of 30 classified primary work orders were not accepted first pass.
+26. † Four ownership or authority violations are recorded as landed, including
     Terraform state content printed by searches; two events are unresolved.
 27. Review evidence is missing or review was not run for six phases.
 28. Fewer repair files are archived than repair rounds documented.
@@ -981,9 +995,13 @@ Reproducibility and testing
 34. Two raw files were redacted after collection.
 35. Evaluation scripts were untracked when the run was sealed.
 36. Plan-to-deployment agreement is a record match, not a re-hash; for two of
-    three deploys the only match is the deploy's own report.
+    three deploys the only match recorded in `plan-checksums-in-logs.json` is
+    the deploy's own report.
 37. Several derived tables are literals typed into the script (5.4).
 38. Retrieval quality and answer quality have not been evaluated.
+
+Part B negative results are in
+[10.9](#109-negative-results-and-threats-to-validity).
 
 ## 9. Open inconsistencies
 
@@ -993,4 +1011,326 @@ Reproducibility and testing
 | 2 | Experiment C drain: 1490.0 s from observations, 1476.7 s from the runner milestone | **Explained** in 3.3 (origin, drain definition, stamping point; partly inferred) |
 | 3 | `scaledToZeroAfterSeconds` is 1868.2; the first desired-0 poll is at 1899.3 s after first send | **Explained** in 3.3 (origin, stamping point; partly inferred) |
 | 4 | The same 11 PROBABILISTIC pairs get different intervals as `researcher/PROBABILISTIC` (coverage upper 1.0000) and `all/PROBABILISTIC` (0.9114); similarly `work` and `work/EXACT_ID` recall lower bounds differ (0.7619, 0.7500) | Open. Expected from per-group seeding with 1000 resamples; treat small-group bounds as unstable |
-| 5 | Zero dead-lettered and zero retried messages alongside 90600 item errors and zero vector writes | **Closed as to intent** by a Phase record: a defect, still open (3.5) |
+| 5 | Zero dead-lettered and zero retried messages alongside 90600 item errors and zero vector writes | **Closed as to intent** by a Phase record: a defect (3.5), changed in code in Phase 16b, not run live |
+
+## 10. Part B: real-data run and cloud window, 2026-11-29
+
+### 10.0 Scope, evidence and reading rules
+
+| Item | Value |
+|---|---|
+| Evaluation run | `partB-83eadcc-20261129T215651Z` |
+| Derived tables | [derived/partB-.../](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/): [summary.md](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/summary.md), `graph/`, `er/`, `load/`, `deploy/`, `factory/`, `status/`, `provenance/` |
+| Later operator-reported facts (not raw data) | [later-operator-facts input](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
+| Frozen raw data | [raw/partB-.../](../experiments/evaluation/raw/partB-83eadcc-20261129T215651Z/) |
+| Redacted run records | [phase-16-partB/raw/](agent-runs/phase-16-partB/raw/) |
+| Operator notes (no raw file behind them) | [phase-16-partB/human-notes.md](agent-runs/phase-16-partB/human-notes.md) and, for the later events of the window, the later-operator-facts input above; both cited below as **operator-reported** |
+| Deploy commit | `83eadcc` |
+| Code that produced the data | Hadoop `5977cd7`; entity resolution and Spark `8f98ceb` |
+
+**One outdated file.** `operator-facts.json` in the raw directory is frozen and
+out of date on the Neptune state, readiness, the DynamoDB load and embeddings.
+The later-operator-facts input above supersedes it. `summary.md` and
+`status/*.csv` are current through the operator notes' last line (16:54 CST) and
+citable
+([evaluation-groups.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/status/evaluation-groups.csv),
+[experiments.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/status/experiments.csv),
+[load/neptune-bulk-load.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/neptune-bulk-load.csv)).
+They predate the operator demo evidence, to be copied into
+`docs/agent-runs/phase-16-partB/`: where the summary says no raw smoke output is
+in the evidence, section 10.4 now cites that log.
+
+Part B has one run per stage, no repeats, no confidence intervals and **no
+plots**. Hadoop code version `5977cd7` understates the source: a parser fix
+compiled before that run was committed later in `8f98ceb`
+([phase-16c agent report](agent-runs/phase-16c/agent-report.md)).
+
+### 10.1 Status of every evaluation group
+
+| Group | Item | Status | Reason or pointer |
+|---|---|---|---|
+| 1 Entity resolution | precision, recall, F1, confusion matrix, by path, gold set | Run in Part A | section 1; not rerun |
+| 1 Entity resolution | decisions and unresolved rate, real data | Run | 10.2 |
+| 1 Entity resolution | precision, recall, F1 on the real-data run | **NOT RUN** | no human labels for pairs of this run |
+| 1 Entity resolution | LLM adjudication | **NOT RUN** | adjudicator was `off`; reason to be confirmed |
+| 2 Graph correctness | integrity rejects, W/T invariant, identity conflicts, real data | Run | 10.3 |
+| 2 Graph correctness | known small-graph tests; duplicates, orphans, edge support, 50-edge audit (sample run) | Run in Part A | section 2; not rerun at `83eadcc` |
+| 2 Graph correctness | duplicate, orphan and support rates, provenance audit, real data | **NOT RUN** | not computed in Part B (experiment-engineer: deadline time box) |
+| 3 Retrieval | recall@K, precision@K, MRR, nDCG; graph, vector, fused | **NOT RUN** | 10.4 |
+| 3 Retrieval | OpenSearch comparison (optional) | **NOT RUN** | the optional tier is not implemented |
+| 4 Answer quality | all measures and the human rating | **NOT RUN** | 10.4 |
+| 5 Performance and elasticity | scaling, drain time, errors | Run once (Part A), **FAILED** | experiment C, section 3 |
+| 5 Performance and elasticity | query throughput, p50, p95, p99, error rate | **NOT RUN** | experiment D not run; reason to be confirmed |
+| 5 Performance and elasticity | recovery time | **NOT RUN** | experiment F not run |
+| 5 Performance and elasticity | billed cost | **NOT MEASURED** | TODO(human): costs |
+| 6 Agentic factory | counts for phases 00 to 17 | Run, not human-confirmed | 10.7 |
+| 6 Agentic factory | first-pass acceptance, human rewrites | **Partial** | phases 00 to 15 only |
+| 7 Reproducibility | clean-checkout build | Run in Part A | at `1b0e893` only |
+| 7 Reproducibility | bounded pipeline replay with output comparison | **NOT RUN** | reason to be confirmed |
+| 7 Reproducibility | deployment from an approved plan | Run, **partly failed** | 10.6 |
+| 7 Reproducibility | regenerate reported tables | Run | 10.8 |
+
+Experiments:
+
+| ID | Experiment | Status | Reason |
+|---|---|---|---|
+| A | EMR baseline | **NOT RUN** | the EMR cluster ended `TERMINATED_WITH_ERRORS` (10.6). The local real-data run is **not** experiment A |
+| B | EMR burst | **NOT RUN** | skipped by human decision ([phase-16c work order](agent-runs/phase-16c/prompt.md)); manifest also marked blocked |
+| C | embedding backlog | **Ran 2026-11-25 and FAILED** (`NO_VECTORS_WRITTEN`) | [raw data](../experiments/raw/C-embedding-backlog/) |
+| C2 | embedding backlog, Voyage | **NOT RUN** | [manifest](../experiments/manifests/C2-embedding-backlog-voyage.yaml) not approved; it needs a staged, unindexed run |
+| D | query load | **NOT RUN** | manifest not approved; reason to be confirmed |
+| E | retrieval modes | **NOT RUN** | manifest not approved; reason to be confirmed |
+| F | poison message | **NOT RUN** | manifest marked blocked (no staged run of its own) and not approved |
+
+### 10.2 Entity resolution on real data
+
+Run `run:6ae00d0464c1a9921d2545820b26c7ca6efa2903951dd48825432d8a2970cb4e`,
+policy `er-v1` revision `er-v1-r2`, features `er-features-v2`, adjudicator `off`.
+29,969 works, 787,605 match candidates, 787,738 pairs. Source:
+[er/decisions.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/er/decisions.csv).
+
+| Kind | Accepted | Rejected | Unresolved | Conflict | Unresolved rate |
+|---|---:|---:|---:|---:|---:|
+| researcher | 6,121 | 141,773 | 636,767 | 65 | 0.811451 |
+| work | 9 | 2,992 | 0 | 11 | 0.000000 |
+
+| Match path | Decisions |
+|---|---:|
+| researcher / EXACT_ID | 119,818 |
+| researcher / DETERMINISTIC_BIBLIOGRAPHIC | 25 |
+| researcher / PROBABILISTIC | 664,883 |
+| work / EXACT_ID | 3,010 |
+| work / PROBABILISTIC | 2 |
+
+12,675 pairs fell in the LLM band; none was adjudicated. The decision files'
+line counts equal the summary for 4 of 4 outcomes
+([er/crosscheck.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/er/crosscheck.csv)).
+**These are decision counts, not accuracy measures.**
+
+**Enrichment linkage was very small** (Hadoop output at the same 30,000-work
+cap, [phase-16c agent report](agent-runs/phase-16c/agent-report.md)): 0 DOI
+outcomes link a DBLP work to enrichment; 4 ORCID outcomes span DBLP and OpenAlex
+or Crossref. Those 4 are matches of ORCID iD values carried on author mentions,
+**not links to the ORCID dataset**, whose only sample record is a fictitious
+demonstration person
+([manifest](../datasets/dataset-manifest.yaml)). Enrichment inputs were the
+committed samples, not full snapshots.
+
+### 10.3 Graph built from real data
+
+Spark run
+`run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e`,
+**local, not EMR**. Sources, under
+[derived/partB-.../graph/](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/graph/):
+`windows.csv`, `tables.csv`, `integrity-and-identity.csv`.
+
+| Window | Researchers | Works | Coauthor edges | Components | Largest | Singletons | Communities | Max coreness |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 2000-2025 (all years) | 94,368 | 29,787 | 224,113 | 18,573 | 19,304 | 2,427 | 24,167 | 183 |
+| 2000-2005 | 6,860 | 2,664 | 8,614 | 2,485 | 16 | 511 | 2,533 | 15 |
+| 2006-2010 | 11,368 | 3,958 | 16,683 | 3,611 | 25 | 509 | 3,741 | 15 |
+| 2011-2015 | 16,988 | 5,359 | 29,176 | 4,823 | 53 | 576 | 5,044 | 22 |
+| 2016-2020 | 25,940 | 7,399 | 69,725 | 6,374 | 221 | 558 | 6,868 | 183 |
+| 2021-2025 | 40,799 | 10,407 | 100,893 | 7,744 | 3,401 | 562 | 9,418 | 43 |
+
+`coauthored_with` holds 449,204 rows because it is partitioned by window. The
+all-years graph has 224,113 edges.
+
+| Table | Rows |
+|---|--:|
+| researcher | 94,368 |
+| work | 29,924 |
+| venue | 4,350 |
+| topic | 63 |
+| institution | 32 |
+| has_topic | **0** |
+| authored | 107,864 |
+| coauthored_with_support | 453,522 |
+| cross_community_edge | 31,106 |
+| path_evidence | 30 |
+| semantic_fact | 248,122 |
+| researcher_window_change | 151,509 |
+| identity_conflict | 84 |
+| integrity_reject | 0 |
+
+| Check | Result |
+|---|---|
+| Integrity rejects, self pairs dropped | 0, 0 |
+| W/T invariant failures | 0 |
+| Contract violations, where a table reports them | 0 |
+| Identity conflict groups | 84 (reasons: 72 multiple DBLP author keys, 14 multiple ORCIDs) |
+| Identity groups merged / unlinked / split by conflict | 3,064 / 91,210 / 84 |
+| Researcher IDs from ORCID / fallback | 2,281 / 92,087 |
+
+**Interpretation.** Unlike the sample graph, this graph has large components and
+cross-community edges. No independent recomputation was done on it, so zero
+rejects are the pipeline's own report, not a verification. With 0 `has_topic`
+edges, topic filters have nothing to act on.
+
+### 10.4 Retrieval and answer quality
+
+**NOT RUN**, for graph-only, vector-only and fused retrieval and for every answer
+measure.
+
+- No human relevance labels, rated answers or graded judgements exist in
+  [experiments/evaluation/labels/](../experiments/evaluation/labels/).
+- 30 benchmark questions exist as module test fixtures
+  (`modules/rag/src/test/resources/benchmark/questions-v1.json`; the human
+  spot-checked 10 of 30, [phase-09 gate](agent-runs/phase-09/human-gate.md)).
+  No run of them against the deployed system is recorded.
+- No evidence-backed answer from the deployed system is recorded.
+- Why no labels were produced and no live evaluation was run: reason to be
+  confirmed.
+- Manual calls on 2026-11-29 (operator-reported; **not an evaluation**):
+  `RESEARCHER_RANKING` by distinct coauthor count returned 200 abstained
+  (2016-2020: window not stored; 2000-2025: `NO_DETERMINISTIC_EVIDENCE`, cause
+  under investigation); `GET /v1/explain` returned 200; `DIRECT_COAUTHORS`
+  returned 502 at `stage=synthesis`.
+- Smoke test: **failed** (operator demo evidence, `smoke-test.log`, to be copied
+  into `docs/agent-runs/phase-16-partB/`). PASS: `healthz`, `readyz`, `no-token`
+  (401), `bad-operation` (422). FAIL: `query` (502), `query-id`, `evidence`,
+  `replay` (502), `idempotent-replay`. `SMOKE RESULT: FAIL (5 check(s) failed)`.
+- The saved query and explain responses carry the sample run
+  `run:f6023de3...`, not the loaded run `run:2bc12c50...838e` that the saved
+  graph node carries (same demo evidence). The effect on the abstention was not
+  verified.
+
+### 10.5 Loads and embeddings
+
+Sources:
+[derived/partB-.../load/](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/)
+and the logs in [phase-16-partB/raw/](agent-runs/phase-16-partB/raw/).
+
+| Target | Result |
+|---|---|
+| Ordinary S3 | The recorded invocation is a repeat: 0 objects created, 2,163 skipped as present. The first upload's log is not in the evidence |
+| Neptune CSV staging | 128,737 node IDs, 557,068 relationships, 9 files, 0 rejected rows. Staging only |
+| Neptune bulk load | **`LOAD_COMPLETED`**, 16:24-16:48 CST: totalRecords 6,941,610, totalDuplicates 94,368, parsingErrors 0, insertErrors 0, 1412 s, db.serverless max 4 NCU (operator-reported). Reached through a fallback `curl` SigV4 one-off ECS task with `failOnError=FALSE` (LoadMain did not start from the image) and after a manual security-group egress fix. "Records" are loader records, not node or edge counts. Loaded node and relationship counts were not reconciled |
+| DynamoDB | **Partial.** Stopped on purpose; see below |
+| S3 Vectors, first run | `IngestMain --limit 10000`: **0 vectors written**, all 10,000 rejected, Voyage HTTP 429 after 3 attempts (free-tier rate limit), 0 Voyage tokens, 30 render rejects (operator-reported) |
+| S3 Vectors, reruns 16:31-16:46 | Wrote nothing: first `VOYAGE_API_KEY` not set; then `--limit 200` ended `STORAGE_REFUSED` because the per-run ingestion manifest, written by the 16:04 run, is immutable. **0 vectors at the last report** (operator-reported). TODO(human): vector count |
+
+Embedding values:
+[load/embeddings.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/embeddings.csv)
+(operator-reported; no raw log).
+
+DynamoDB, from
+[load-dynamo-partial.log](agent-runs/phase-16-partB/raw/load-dynamo-partial.log)
+and
+[load/dynamo-summary.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/dynamo-summary.csv):
+
+| Table with a completion line | Listed rows | Items created | Rejected |
+|---|--:|--:|--:|
+| researcher | 94,368 | 103,952 | 0 |
+| coauthored_with_support | 453,522 | 453,522 | 0 |
+| components | 196,323 | 196,323 | 0 |
+| community_membership | 196,323 | 196,323 | 0 |
+| **Total** | **940,536** | **950,120** | **0** |
+
+The log has no completion line for the cross-community pass,
+`researcher_collaboration` or later steps, and has no timestamps. **The number of
+items in the table when the load was stopped was not measured.** The load
+manifest *lists* 2,130,254 rows over all its tables. That figure is **not** a
+count of loaded rows: 940,536 are in tables with a completion line, 993,395 are
+in skipped tables that no DynamoDB loader writes, and 196,323
+(`researcher_collaboration`) are written by the loader but have no completion
+line.
+Throughput was about 2,000 items per minute from one laptop client
+(operator-reported).
+
+### 10.6 Deployment, plan and EMR
+
+Source:
+[deploy/facts.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/deploy/facts.csv),
+plus the operator notes where marked.
+
+| Item | Result |
+|---|---|
+| Plan `dev-83eadcc` | 12 add, 6 change, 3 destroy (task-definition replacements); 4 IAM changes; 3 stateful creates; 0 stateful replacements or destroys |
+| Plan SHA-256 | `dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6`; equals the checksum in the deploy record |
+| `deploy.sh` | SHA-tagged images pushed; task revision 12 recorded at 2026-11-29T08:56:06Z |
+| After the deploy | Services failed `/readyz` on the Neptune check and the ECS circuit breaker returned them to revision 10 (operator-reported) |
+| About 16:15-16:17 CST | `query-api` and `graph-evidence-api` were moved to revision 12; **it could not start** (`/app/lib` not readable by the service user); ECS stopped the pending task and kept revision 10 (operator-reported). **`83eadcc` never served** |
+| 16:39-16:50 CST | `/readyz` all checks ok. The note gives served run `run:2bc12c50...838e`; the saved query responses carry `run:f6023de3...` (10.4). The note labels this revision 12; the 16:54 note shows revision 12 never started, so it is attributed here to revision 10 |
+| 16:52 CST | Services on revision 10 (`3c3e1a1` image); smoke test **failed** (10.4) |
+| 502 cause | Human-stated: `query-api:10` lacks `SCHOLARCHAIN_LLM_PROVIDER` and `SCHOLARCHAIN_EMBEDDING_PROVIDER`, so it uses the blocked Bedrock ([runbook 9.6](runbook.md#96-query-returns-502-at-synthesis-on-revision-10), with what was verified) |
+| Neighbors route | Unusable on revision 10 ([runbook 9.7](runbook.md#97-neighbors-route-unusable-on-revision-10)) |
+| EMR | Cluster `j-009638610IM4DPX6TO6E` ended `TERMINATED_WITH_ERRORS` after about 5 s: the EMR service role lacks `ec2:CreateVpcEndpoint`. Not retried. **Negative result** |
+
+### 10.7 Agentic factory, phases 00 to 17
+
+Source:
+[factory/summary.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/factory/summary.csv).
+Counts are read from prose, **not confirmed by a human**, and partly
+approximate.
+
+| Measure | Phases 00-15 | Phases 16-17 | Total |
+|---|--:|--:|--:|
+| BLOCKED-ON results | 14 | 6 | 20 |
+| Guard block events (approximate) | 60 | 57 | 117 |
+| Stop-hook block events (approximate) | 2 | 0 | 2 |
+| Permission block events (approximate) | 3 | 2 | 5 |
+| Ownership or authority: blocked write | 5 | not coded | 5 (00-15) |
+| Ownership or authority: refused by agent | 3 | not coded | 3 (00-15) |
+| Ownership or authority: landed | 4 | 4 | 8 |
+| Ownership or authority: unresolved | 2 | not coded | 2 (00-15) |
+| Manual interventions: unplanned | 21 | 6 | 27 |
+| Manual interventions: gate action | 5 | 3 | 8 |
+| Manual interventions: process | 3 | 2 | 5 |
+| Repair rounds documented | 32 | 4 | 36 |
+| Review finding rows: critical | 0 | 2 | 2 |
+| Review finding rows: blocker | 0 | 0 | 0 |
+| Review finding rows: major | 46 | 7 | 53 |
+| Review finding rows: minor | 153 | 33 | 186 |
+| Review finding rows: nit | 17 | 0 | 17 |
+
+Per phase and first-pass acceptance (phases 00 to 15 only, the same values as
+section 4.2):
+[derived/partB-.../factory/](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/factory/)
+(`by-phase.csv`, `first-pass-by-agent-phases-00-15.csv`,
+`needs-human-confirmation.csv`). Blocks met after the bundle was built are not
+counted.
+
+### 10.8 Reproducibility
+
+| Check | Result |
+|---|---|
+| Regenerate Part B tables | Replayed 2026-11-29 with `python3 -B experiments/evaluation/bin/build_part_b.py --run-id partB-83eadcc-20261129T215651Z --out <scratch dir>`: 21 raw and 10 pinned evidence files verified; output identical to the `derived/` directory in the working tree (not committed) |
+| `scripts/check.sh` | Latest recorded total: 2,634 passed, 0 failed, 24 ignored (sum of the eight totals of a Phase 16c run, [agent report](agent-runs/phase-16c/agent-report.md)). A later `PASS` after the EMR step repair records no total. A test-engineer run before it had 1 failure in a services test that the [gate](agent-runs/phase-16c/human-gate.md) calls flaky. **Not replayed today** |
+| Clean-checkout build at `83eadcc` | **No record** (reason to be confirmed) |
+| Real-data pipeline replay with output comparison | **NOT RUN** |
+| Local real-data run record | `er,spark` `SUCCEEDED` at commit `8f98ceb`; the Hadoop output came from an earlier run |
+
+The wrapper `bash experiments/evaluation/regenerate-part-b.sh <run-id>` writes
+into `derived/`. It has been run that way (reported by the orchestrator; the
+documentation agent did not run that form). `human-notes.md` is an append-only
+operator log that is not pinned: later additions do not stop regeneration, and
+its checksum at regeneration time is written to
+[provenance/operator-log.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/provenance/operator-log.csv).
+
+### 10.9 Negative results and threats to validity
+
+1. The EMR attempt failed. Hadoop, entity resolution and Spark have no
+   successful EMR run.
+2. The input is capped at 30,000 DBLP works (29,924 kept), below the recommended
+   100,000. The 224,113 edges are below 1,000,000.
+3. Entity resolution at 100,000 works ran out of memory locally before a memory
+   fix; no successful run at that cap exists.
+4. Enrichment is from committed samples; linkage to DBLP is close to zero.
+5. 81% of researcher pairs are unresolved, and no accuracy measure exists on
+   this run.
+6. No topic edges were produced.
+7. The DynamoDB load is partial.
+8. The first embedding run wrote nothing (rate limit).
+9. The AWS account spend limit paused resources during the window
+   (operator-reported).
+10. The `83eadcc` image never served (packaging defect); observations of the
+    deployed system are of the older revision 10 build. Ranking queries abstained
+    (cause under investigation), later queries returned 502, and the smoke test
+    failed. The Neptune load needed a manual network change outside Terraform.
+11. Retrieval quality, answer quality and experiments A, B, C2, D, E, F were not
+    run.
+12. Several facts here are operator-reported with no raw file.
+13. Local pipeline outputs are not in the repository; only their checksums are
+    ([local-pipeline-facts.json](../experiments/evaluation/raw/partB-83eadcc-20261129T215651Z/local-pipeline-facts.json)).
+14. Billed cost is not measured.

@@ -1,0 +1,10 @@
+measure,value,source
+--targets in the logged command,"dynamo,s3,neptune-csv",docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+load manifest total: rows LISTED over all tables (NOT an amount loaded),2130254,local-pipeline-facts.json
+listed rows in tables with a completion line,940536,local-pipeline-facts.json + docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+items created in the completed read-model pass,950120,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+rejected in the completed read-model pass,0,docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+listed rows in skipped tables that no DynamoDB loader writes,993395,local-pipeline-facts.json + docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log + DynamoLoader.scala
+listed rows the loader writes with no completion line (researcher_collaboration),196323,local-pipeline-facts.json + docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+"cross_community_edge rows (second pass, Neptune manifest, outside the total) with no completion line",31106,local-pipeline-facts.json
+items in the DynamoDB table when the load was stopped,not measured,-

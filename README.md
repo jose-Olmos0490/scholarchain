@@ -4,23 +4,26 @@ CS441 course project. Evidence-bearing temporal coauthorship graph and
 Graph-RAG collaboration analysis, built with Scala 3, Hadoop, Spark, AWS and a
 controlled Claude Code agent factory.
 
-**Student:** Jose Olmos, jolmo5@uic.edu (individual submission).
+**Student:** Jose Olmos, [email redacted] (individual submission).
 
 ## Status at a glance
 
-State at commit `5862b7b`, 2026-11-25. This is Phase 17 part 1.
+State on 2026-11-29. Details: [final report](reports/final-report.md),
+[evaluation](docs/evaluation.md#10-part-b-real-data-run-and-cloud-window-2026-11-29).
 
 | Area | State |
 |---|---|
-| Build and tests | `sbt clean check` passed: 2391 tests, 0 failed, **24 ignored** (deliberate deferrals) |
-| Hadoop, entity resolution, Spark | Run **locally** on a bounded sample. **Not run on EMR** |
-| AWS infrastructure | Applied in us-east-2 (without EMR) |
-| Runtime services | Deployed. **No evidence-backed answer has been observed** |
-| Neptune | Cluster created; **no graph load or query recorded** |
-| Bedrock | **Blocked** account-wide; 0 vectors written |
+| Build and tests | Latest recorded total: 2634 passed, 0 failed, **24 ignored** ([phase-16c](docs/agent-runs/phase-16c/agent-report.md)); not rerun for this document |
+| Hadoop, entity resolution, Spark | Real DBLP data, 30,000-work cap, run **locally**: 94,368 researchers, 224,113 coauthor edges, 18,573 components |
+| EMR | **Failed**: cluster terminated at creation (service role lacks `ec2:CreateVpcEndpoint`) |
+| Deploy of `83eadcc` | Images pushed, but the revision 12 image **could not start**; `query-api` and `graph-evidence-api` run revision 10 (older `3c3e1a1` image); the worker's revision is not reported |
+| Neptune | Bulk load `LOAD_COMPLETED`: 6,941,610 records, 94,368 duplicates, 0 parsing and 0 insert errors (operator-reported; fallback task and manual network fix) |
+| DynamoDB | Load **partial** |
+| Vectors | 0 at the last report. TODO(human): vector count |
+| Answers | **No evidence-backed answer has been observed**: ranking queries abstained; later query 502; smoke test **FAIL** |
+| Retrieval and answer evaluation | **Not run** |
 | Security | Incident contained, **not resolved**; dev ALB is **plain HTTP** |
-| Retrieval and answer evaluation | PENDING |
-| Final report, runbook, release manifest, video | PENDING |
+| Video, final tag | TODO(human): video link, TODO(human): final tag |
 
 ## Problem
 
@@ -39,10 +42,10 @@ which verified facts to present.
 |---|---|---|
 | Contracts, stable IDs, configuration | Scala 3.3.7 | `modules/core` |
 | Parsing, normalization, blocking, coauthor pairs | Hadoop MapReduce 3.4.2 | `modules/hadoop` |
-| Identity resolution | rules, features, bounded LLM band (fake adjudicator only) | `modules/entity-resolution` |
+| Identity resolution | rules, features, bounded LLM band (adjudicator `fake`, `off` or `llm`; recorded runs used `fake` or `off`) | `modules/entity-resolution` |
 | Graph, metrics, components, paths, communities, bridges, k-core | Spark 4.1.1 | `modules/spark` |
 | Neptune, DynamoDB, S3, S3 Vectors, SQS | AWS SDK v2 | `modules/storage` |
-| Query workflow, evidence, verification, prompts | Bedrock ports | `modules/rag`, `prompts/` |
+| Query workflow, evidence, verification, prompts | Anthropic and Voyage AI (instructor-approved); Bedrock configurable but blocked | `modules/rag`, `prompts/` |
 | query-api, graph-evidence-api, embedding-worker | cask on ECS Fargate | `modules/services` |
 | Infrastructure and automation | Terraform, bash | `infra/terraform`, `scripts` |
 
@@ -84,10 +87,15 @@ Library versions: `project/Dependencies.scala`.
 ## AWS prerequisites and environment variables
 
 Cloud use needs: an AWS account allowed to create resources in the chosen
-Region (this account allowed only us-east-2), a paid plan (Neptune), Bedrock
-model access (**currently denied for this account**), a `terraform.tfvars` from
-`terraform.tfvars.example`, and your own public IP /32 for ALB ingress. See
-[docs/service-limits.md](docs/service-limits.md).
+Region (this account allowed only us-east-2), a paid plan (Neptune), a
+`terraform.tfvars` from `terraform.tfvars.example`, and your own public IP /32
+for ALB ingress. See [docs/service-limits.md](docs/service-limits.md).
+
+Model providers: `llm_provider` and `embedding_provider` are required Terraform
+variables. With the external providers, put the keys into the secrets
+`scholarchain/<env>/anthropic-api-key` and `scholarchain/<env>/voyage-api-key`
+before deploying. Bedrock stays selectable but is **denied for this account**
+([infra README](infra/terraform/README.md#model-providers-phase-16b)).
 
 Names only. Never put values or secrets in the repository.
 
@@ -99,6 +107,8 @@ Names only. Never put values or secrets in the repository.
 | Cleanup | `CONFIRM_CLEANUP`, `APPROVED_DESTROY_SHA256`, `CLEANUP_LOGS_PRESERVED`, `CLEANUP_LOCAL_EVIDENCE_ACK` |
 | Local pipeline | `SCHOLARCHAIN_ENV`, `SCHOLARCHAIN_HADOOP_NUM_REDUCERS`, `SCHOLARCHAIN_HADOOP_DBLP_DTD_PATH`, `SCHOLARCHAIN_ER_*`, `SCHOLARCHAIN_GRAPH_*`, `SCHOLARCHAIN_SPARK_*`, `SCHOLARCHAIN_COMMUNITY_*` |
 | Application configuration | listed in `modules/core/src/main/resources/reference.conf` and `modules/services/src/main/resources/scholarchain-services.conf` |
+| Model providers | `SCHOLARCHAIN_LLM_PROVIDER`, `SCHOLARCHAIN_EMBEDDING_PROVIDER`, `SCHOLARCHAIN_ANTHROPIC_*`, `SCHOLARCHAIN_VOYAGE_*`; keys for local tools only: `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` |
+| Local load and ingest | `SCHOLARCHAIN_STORAGE_LOAD_LEDGER_SEQUENCE`, `SCHOLARCHAIN_RAG_MAX_UNTRUSTED_CODE_POINTS`, `SCHOLARCHAIN_RAG_MAX_ABSTRACT_CODE_POINTS`, `SCHOLARCHAIN_RAG_MAX_TOKENS`, `SCHOLARCHAIN_RAG_CHUNK_TOKENS`, `SCHOLARCHAIN_RAG_CHUNK_OVERLAP_TOKENS` (see [runbook](docs/runbook.md#6-data-pipeline-and-loads)) |
 | AWS integration tests (off by default) | `SCHOLARCHAIN_AWS_IT`, `SCHOLARCHAIN_AWS_PROFILE` |
 
 The `aws-api` MCP server needs a read-only profile (default name
@@ -157,7 +167,8 @@ agent. Archived result: [check-output.txt](docs/agent-runs/phase-13/check-output
 
 ## Bounded local data run (no cloud)
 
-Run in order, from the repository root.
+Run in order, from the repository root. Last replayed 2026-11-25 (step 2 again
+on 2026-11-27); **not replayed after the later code changes**.
 
 ```bash
 # 1. Hadoop (LocalJobRunner) on the committed samples
@@ -198,12 +209,13 @@ The same Hadoop stage is also wrapped by
 
 ## Reproducing the agentic workflow
 
-1. Clone the private repository and check out the submitted tag.
+1. Clone the repository (see D01 in the [deliverable index](#deliverable-index)
+   on its visibility) and check out the submitted tag.
 
    ```bash
    git clone https://github.com/jose-Olmos0490/scholarchain.git
    cd scholarchain
-   git checkout <submitted-tag>        # PENDING: no tag exists in this document yet
+   git checkout <submitted-tag>        # TODO(human): final tag
    ```
 
 2. Install Claude Code 2.1.332 and the tools in the version record.
@@ -261,7 +273,9 @@ On a throwaway branch of a fresh clone:
 1. `.claude/hooks/validate-agent-files.sh --all`. Expected:
    `PASS=396 FAIL=0 SKIP=0`.
 2. `sbt clean check` (about 36 minutes here). Expected: `[success]`, eight test
-   summaries totalling 2391 passed, 0 failed, 24 ignored.
+   summaries, 0 failed, 24 ignored. The latest recorded total is 2634 passed
+   ([phase-16c](docs/agent-runs/phase-16c/agent-report.md)); it was not replayed
+   for this document, and one services test has been recorded as flaky.
 3. `echo '{"hook_event_name":"Stop"}' | CLAUDE_PROJECT_DIR="$PWD" .claude/hooks/verify-tests-ran.sh; echo $?`.
    Expected `0` after step 2.
 4. Run `touch modules/core/src/main/resources/reference.conf` and repeat step 3.
@@ -317,10 +331,10 @@ Example instructions are illustrative.
 Commands: `/deploy`, `/rollback`, `/incident`, `/run-pipeline`, `/experiment`
 (`.claude/commands/`).
 
-## Deployment and smoke test: PENDING
+## Deployment and smoke test
 
-PENDING: final deployment path and smoke result, after the pending fixes. What
-follows is the current script path and was **not replayed**.
+The deployment path is below. It was **not replayed** by the documentation
+agent. Operating detail: [runbook](docs/runbook.md).
 
 ```bash
 sbt packageJobs dockerLocal            # or scripts/package.sh
@@ -332,29 +346,63 @@ SCHOLARCHAIN_API_TOKEN=<token> SMOKE_RESEARCHER_ID=<researcher id> \
 scripts/rollback.sh --env dev --to-sha <previous sha> --region us-east-2
 ```
 
-Last recorded state: commit `3c3e1a1`, smoke **7 of 8**, `evidence` check
-failed ([deploy report](docs/agent-runs/phase-15/deploy-report-3c3e1a1.md)).
-Do not send a real token over HTTP. Deployed application link: PENDING.
+Results:
 
-## Experiments: PENDING
+- 2026-11-29: plan `dev-83eadcc` applied by the human (0 stateful
+  replacements); `deploy.sh` pushed SHA-tagged images (revision 12).
+- **`83eadcc` never served.** Revision 12 could not start (`/app/lib` not
+  readable by the service user); the circuit breaker kept revision 10, the older
+  `3c3e1a1` image (operator-reported,
+  [evaluation 10.6](docs/evaluation.md#106-deployment-plan-and-emr)).
+- Smoke test of 2026-11-29: **FAIL** (operator demo evidence, `smoke-test.log`,
+  to be copied into `docs/agent-runs/phase-16-partB/`). PASS: `healthz`,
+  `readyz`, `no-token` (401), `bad-operation` (422). FAIL: `query` (502),
+  `query-id`, `evidence`, `replay` (502), `idempotent-replay`.
+  `SMOKE RESULT: FAIL (5 check(s) failed)`.
+- Cause of the 502 (human-stated): revision 10 has no model-provider variables
+  and uses Bedrock, which is blocked
+  ([runbook 9.6](docs/runbook.md#96-query-returns-502-at-synthesis-on-revision-10)).
+- Earlier smoke result: commit `3c3e1a1`, **7 of 8**, `evidence` check failed
+  ([deploy report](docs/agent-runs/phase-15/deploy-report-3c3e1a1.md)).
 
-PENDING: reproduction of experiments beyond C, and Part B evaluation. Command
-form (**not replayed**; needs an approved manifest and environment):
+Do not send a real token over HTTP. No deployed application link is published:
+the dev ALB is plain HTTP, restricted to one address, and its hostname is
+redacted from the records.
+
+## Experiments
+
+Only experiment C ran. Command form (**not replayed**; needs an approved
+manifest and environment):
 
 ```bash
 scripts/run-experiment.sh --env dev --manifest experiments/manifests/C-embedding-backlog.yaml
-scripts/run-bounded-pipeline.sh --env dev      # needs EMR, which was never enabled
+scripts/run-bounded-pipeline.sh --env dev      # needs EMR; the only EMR attempt failed
 scripts/archive-evidence.sh --env dev
 ```
 
-## Results: PENDING
+Regenerate evaluation tables, without AWS:
 
-PENDING: retrieval quality, answer quality and final results summary. Offline
-Part A results, including negative results, are in
-[docs/evaluation.md](docs/evaluation.md) (draft). Archived experiment data:
-[experiments/raw/](experiments/raw/), [experiments/derived/](experiments/derived/).
-In short: only experiment C ran; it scaled 0 to 2 to 0 tasks and **failed** with
-no vectors written.
+```bash
+experiments/evaluation/regenerate.sh partA-1b0e893-20261126T014300Z
+bash experiments/evaluation/regenerate-part-b.sh partB-83eadcc-20261129T215651Z
+```
+
+## Results
+
+- Real-data graph (local run): 94,368 researchers, 224,113 coauthor edges,
+  18,573 components
+  ([evaluation 10.3](docs/evaluation.md#103-graph-built-from-real-data)).
+- Entity resolution on the gold set: precision 1.0000 (weak: 4 negatives),
+  recall 0.8750 ([evaluation 1](docs/evaluation.md#1-entity-resolution)).
+- Experiment C scaled 0 to 2 to 0 tasks and **failed** with no vectors written.
+- Neptune bulk load completed (operator-reported); a graph node was read through
+  the API from the revision 10 service.
+- EMR failed; the DynamoDB load is partial; the `83eadcc` image never served.
+- **Retrieval quality and answer quality: not run.**
+
+Evidence: [experiments/raw/](experiments/raw/),
+[experiments/derived/](experiments/derived/),
+[experiments/evaluation/](experiments/evaluation/).
 
 ## API query examples
 
@@ -366,9 +414,10 @@ See [docs/api-reference.md](docs/api-reference.md). Illustrative body:
 
 ## Final report and video
 
-- Final report: PENDING (`reports/final-report.md`).
-- Demonstration video: PENDING. Draft script: [docs/demo-script.md](docs/demo-script.md).
-- Submitted tag and commit SHA: PENDING.
+- Final report: [reports/final-report.md](reports/final-report.md).
+- Demonstration video: TODO(human): video link
+- Demonstration script: [docs/demo-script.md](docs/demo-script.md).
+- Submitted tag and commit SHA: TODO(human): final tag
 
 ## Cleanup
 
@@ -383,60 +432,105 @@ CLEANUP_LOGS_PRESERVED=yes scripts/cleanup.sh --env dev --region us-east-2
 
 First archive evidence, apply a reviewed change with `protect_stateful=false`,
 and empty buckets deliberately. See
-[infra README, Cleanup](infra/terraform/README.md#cleanup). Planned window: the
-dev environment stays up until Sunday 2026-11-29, then cleanup after the demo
+[infra README, Cleanup](infra/terraform/README.md#cleanup) and
+[runbook 11](docs/runbook.md#11-cleanup-human-only). Planned window: cleanup
+after the demo
 ([phase-16 gate](docs/agent-runs/phase-16/human-gate.md)). Resource inventory
-before and after: PENDING. Rotate the API token at cleanup.
+and planned cleanup date: TODO(human): cleanup inventory. Rotate the API token
+at cleanup. Also remove what was made by hand on 2026-11-29: the Neptune egress
+rule, the demo API key `demo-20261129` and the one-off bulk-load task definition
+family ([runbook 11](docs/runbook.md#11-cleanup-human-only)).
 
 ## Known limitations
 
-- Bounded sample only (24 works, 89 researchers); course scale minimums
-  (100,000 works, 1,000,000 edges, 10,000 chunks) not met.
-- No EMR run of Hadoop or Spark; no EMR entry point for entity resolution.
-- No Neptune load or query recorded.
-- Bedrock account block: no embeddings, no live model call, no vectors.
-- No evidence-backed answer observed from the deployed system.
-- Nothing enqueues embedding work items; rejected items are acknowledged
-  instead of dead-lettered.
+- Real data capped at 30,000 DBLP works (29,924 kept) and 224,113 edges; course
+  minimums (100,000 works, 1,000,000 edges) not met. Vector count:
+  TODO(human): vector count
+- Enrichment from committed samples only; linkage to DBLP close to zero. The only
+  ORCID record is a fictitious demonstration person, so ORCID gives no evidence
+  about real researchers; "three additional real datasets are linked" is
+  **arguably not met**
+  ([final report section 3](reports/final-report.md#3-dataset-selection-and-licenses)).
+  No topic edges.
+- Deviations also recorded by the human: Free to Paid account plan upgrade; the
+  48-hour environment window extended; public repository history rewritten once
+  on 2026-11-26.
+- EMR failed; no successful EMR run of Hadoop or Spark; no EMR entry point for
+  entity resolution.
+- DynamoDB load partial. Vectors: 0 at the last report.
+- No evidence-backed answer observed from the deployed system. Ranking queries
+  abstained (cause under investigation); query and replay later returned 502
+  (human-stated cause: revision 10 uses the blocked Bedrock).
+- Revision 10 neighbors route defect: without window parameters it returns 400,
+  and with them a Cask `Unknown arguments` 400, so neighbors cannot be read.
+  Retrieval and answer quality not evaluated.
+- The `83eadcc` image did not start (`/app/lib` not readable by the service
+  user), so the services run the older revision 10 image.
+- The Neptune load used a fallback task and a manual security-group egress rule
+  made outside Terraform (drift, to be removed at cleanup). Loaded node and
+  relationship counts were not reconciled.
+- Laptop load and ingest need configuration values and heap sizes that no
+  artifact documents ([runbook](docs/runbook.md#6-data-pipeline-and-loads)).
+- Nothing in the application enqueues embedding work items. Dead-lettering of
+  rejected items was fixed in code but not run live.
 - Gold set 92 of 200 pairs, 4 DIFFERENT; LLM adjudication evaluated only with a
   fake.
-- Betweenness not implemented; community results coincide with components on the
-  sample data.
+- Betweenness not implemented. OpenSearch, OpenTelemetry and GitHub Actions
+  (optional) not implemented.
 - 24 ignored tests; 5 deferred MAJOR defects
   ([phase-11 gate](docs/agent-runs/phase-11/human-gate.md)).
 - Security: [threat model](docs/threat-model.md) (credential logging incident,
   plain HTTP, Neptune audit log, administrator identity, local Terraform state).
-- Experiments A, B, D, E, F not run.
-- Deviations recorded by the human: Region us-east-2; paid account plan;
-  48-hour environment window extended. Instructor approval of any deviation:
-  PENDING (none is recorded; approval for the smaller gold set was requested).
+- Experiment C failed; A, B, C2, D, E, F not run.
+- Cleanup not rehearsed. No final repository review or final test run of the
+  submitted commit is recorded.
+- Deviations and their approvals:
+  [final report section 21](reports/final-report.md#21-failures-and-incident-analysis).
+  Instructor-approved on record: Anthropic and Voyage providers, deadline
+  extension to 2026-11-29, small budget overrun.
 
 ## Deliverable index
 
 | ID | Deliverable | Where | State |
 |---|---|---|---|
-| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | instructor access and tags: PENDING |
+| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | **recorded as public** on 2026-11-26 and history rewritten ([record](docs/agent-runs/redaction-20261126/human-gate.md)); the specification requires private unless the instructor authorizes publication, and no authorization is recorded; current visibility and instructor access not checked; TODO(human): final tag |
 | D02 | Agentic constitution | [CLAUDE.md](CLAUDE.md), [docs/agents.md](docs/agents.md), [.claude/](.claude/), [.mcp.json](.mcp.json), this README | present |
 | D03 | Agent run evidence | [docs/agent-runs/](docs/agent-runs/) | present with gaps (step 7 above) |
 | D04 | Deterministic build | [build.sbt](build.sbt), [project/](project/) | present |
 | D05 | Datasets | [datasets/](datasets/) | present |
-| D06 | Hadoop | [modules/hadoop](modules/hadoop/) | no EMR run |
+| D06 | Hadoop | [modules/hadoop](modules/hadoop/) | local real-data run; EMR failed |
 | D07 | Entity resolution | [modules/entity-resolution](modules/entity-resolution/) | gold set below minimum |
-| D08 | Spark | [modules/spark](modules/spark/) | local only |
-| D09 | Storage | [modules/storage](modules/storage/) | Neptune and vectors not loaded |
+| D08 | Spark | [modules/spark](modules/spark/) | local real-data run; outputs not committed |
+| D09 | Storage | [modules/storage](modules/storage/) | loads partial; OpenSearch (optional) missing |
 | D10 | Runtime analysis | [modules/rag](modules/rag/), [prompts/](prompts/) | tested with fakes |
-| D11 | Microservices | [modules/services](modules/services/) | deployed, smoke 7/8 |
-| D12 | Terraform | [infra/terraform](infra/terraform/) | applied without EMR |
+| D11 | Microservices | [modules/services](modules/services/) | deployed (revision 10); `83eadcc` image did not start; no evidence-backed answer |
+| D12 | Terraform | [infra/terraform](infra/terraform/) | applied; plan `dev-83eadcc` |
 | D13 | Automation | [scripts/](scripts/) | present; cleanup not rehearsed |
-| D14 | Deployment package | [phase-14](docs/agent-runs/phase-14/), [phase-15](docs/agent-runs/phase-15/) records | release manifest PENDING |
-| D15 | Experiments | [experiments/](experiments/), [load-tests/](load-tests/) | only C |
-| D16 | Evaluation | [docs/evaluation.md](docs/evaluation.md) | Part B PENDING |
-| D17 | Documentation | [architecture](docs/architecture.md), [lineage](docs/data-lineage.md), [threat model](docs/threat-model.md), [limits](docs/service-limits.md), [API](docs/api-reference.md), [evaluation](docs/evaluation.md) | runbook PENDING |
-| D18 | Final report | `reports/final-report.md` | PENDING |
-| D19 | Video | | PENDING |
-| D20 | Cleanup evidence | | PENDING |
+| D14 | Deployment package | [release manifest](reports/final-report.md#appendix-b-release-manifest), [deploy record](docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json), [incident INC-20261129](docs/incidents/INC-20261129-cloud-window.md) | smoke `FAIL (5 check(s) failed)` ([runbook 8](docs/runbook.md#8-smoke-test)) |
+| D15 | Experiments | [experiments/](experiments/), [load-tests/](load-tests/) | only C, failed |
+| D16 | Evaluation | [docs/evaluation.md](docs/evaluation.md), [experiments/evaluation/](experiments/evaluation/) | retrieval and answer evaluation missing |
+| D17 | Documentation | [architecture](docs/architecture.md), [lineage](docs/data-lineage.md), [threat model](docs/threat-model.md), [limits](docs/service-limits.md), [API](docs/api-reference.md), [evaluation](docs/evaluation.md), [runbook](docs/runbook.md) | present |
+| D18 | Final report | [reports/final-report.md](reports/final-report.md) | present |
+| D19 | Video | [script](docs/demo-script.md) | TODO(human): video link |
+| D20 | Cleanup evidence | [runbook 11](docs/runbook.md#11-cleanup-human-only) | missing: TODO(human): cleanup inventory |
 
 ## Replay record
+
+Replayed 2026-11-29 by `documentation-engineer` in the Phase 17 worktree
+(branched from `83eadcc`):
+
+| Command | Observed |
+|---|---|
+| `.claude/hooks/validate-agent-files.sh --all` | `PASS=396 FAIL=0 SKIP=0` |
+| `sha256sum -c SHA256SUMS` (samples) | 7 of 7 OK |
+| `terraform fmt -check -recursive infra/terraform` | exit 0 |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover experiments/tests` | 61 OK |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover load-tests/tests` | 53 OK |
+| `python3 -B experiments/evaluation/bin/build_part_b.py --run-id partB-83eadcc-20261129T215651Z --out <scratch dir>` | 21 raw and 10 pinned evidence files verified; output identical to the working-tree `derived/` directory (not committed) |
+
+Not replayed on 2026-11-29: every `sbt` command, `scripts/check.sh` and the
+other scripts, `terraform init`, `validate`, `plan`, the Part A regeneration,
+the test-marker hook, and every AWS command.
 
 Replayed 2026-11-25 by `documentation-engineer` in a fresh local clone of
 `5862b7b` unless noted.

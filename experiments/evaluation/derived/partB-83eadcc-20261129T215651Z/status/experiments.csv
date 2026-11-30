@@ -1,0 +1,8 @@
+id,manifest,status,reason_category,reason_or_pointer
+A,A-emr-baseline and A-emr-spark,NOT RUN,budget; deadline,manifests approved; EMR cluster ended TERMINATED_WITH_ERRORS (service role lacks ec2:CreateVpcEndpoint); not retried for budget/deadline (human-notes). The local run real-2026-11-cap30k is not Experiment A
+B,B-emr-burst,NOT RUN,other (evidence),skipped by human decision in the Phase 16c work order; manifest blocked: the pipeline runner cannot select a larger input or partition count
+C,C-embedding-backlog,RAN 2026-11-25 (FAILED),-,experiments/raw/C-embedding-backlog/C-embedding-backlog-6ce56c9-20261125T171458Z: NO_VECTORS_WRITTEN; retained
+C2,C2-embedding-backlog-voyage,NOT RUN,other (evidence),"manifest PENDING_HUMAN_APPROVAL; its precondition needs a staged, unindexed run. The Part B IngestMain load is not Experiment C2"
+D,D-query-load,NOT RUN,other (evidence),"manifest PENDING_HUMAN_APPROVAL; why it was not approved is to be confirmed by human. Phase 15 record (docs/evaluation.md): D, E, F Bedrock-dependent or blocked by the acknowledge-on-reject defect"
+E,E-retrieval-modes,NOT RUN,other (evidence),manifest PENDING_HUMAN_APPROVAL; same Phase 15 record as D; why not approved is to be confirmed by human
+F,F-poison-message,NOT RUN,other (evidence),manifest blocked: no staged run of its own (stage-only mode not built); PENDING_HUMAN_APPROVAL

@@ -1,0 +1,1 @@
+{"operations":["RESEARCHER_RANKING"],"windowStartYear":2016,"windowEndYear":2020,"rankingMetric":"DISTINCT_COAUTHOR_COUNT","graphLimit":5,"mode":"sync"}

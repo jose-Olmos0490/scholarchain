@@ -1,0 +1,113 @@
+{
+  "name": "real-2026-11-cap30k",
+  "mode": "local",
+  "commitSha": "8f98ceb",
+  "region": null,
+  "startedAtUtc": "2026-11-29T01:50:57Z",
+  "endedAtUtc": "2026-11-29T02:19:48Z",
+  "status": "SUCCEEDED",
+  "stages": [
+    "er",
+    "spark"
+  ],
+  "datasetSnapshots": {
+    "dblp": {
+      "date": "2026-11-01",
+      "basis": "files listed under --input-root; a stage that reuses earlier output does not re-read or re-verify them",
+      "snapshots": [
+        {
+          "snapshot": "2026-11-01",
+          "files": [
+            "dblp-2023-06-28.dtd",
+            "dblp-2026-11-01.xml.gz"
+          ]
+        }
+      ],
+      "sourceSnapshot": {
+        "date": "2026-11-01",
+        "label": "dblp Monthly Snapshot XML Release of November 2026"
+      }
+    },
+    "openalex": {
+      "date": "2026-10-14, 2026-11-20",
+      "basis": "files listed under --input-root; a stage that reuses earlier output does not re-read or re-verify them",
+      "snapshots": [
+        {
+          "snapshot": "2026-10-14",
+          "files": [
+            "openalex-authors-snapshot-2026-10-14-excerpt.jsonl",
+            "openalex-works-snapshot-2026-10-14-excerpt.jsonl"
+          ]
+        },
+        {
+          "snapshot": "2026-11-20",
+          "files": [
+            "openalex-works-api-linked.jsonl"
+          ]
+        }
+      ],
+      "sourceSnapshot": {
+        "date": "2026-10-14",
+        "label": "OpenAlex public snapshot RELEASE 2026-10-14 (quarterly). Phase 16c real-data run staged committed samples only, not the full release: snapshot=2026-10-14 (30 works and 21 authors excerpted from it) and snapshot=2026-11-20 (10 works from the live API)."
+      }
+    },
+    "orcid": {
+      "date": "2026-11-20",
+      "basis": "files listed under --input-root; a stage that reuses earlier output does not re-read or re-verify them",
+      "snapshots": [
+        {
+          "snapshot": "2026-11-20",
+          "files": [
+            "orcid-0000-0002-1825-0097-record.xml"
+          ]
+        }
+      ],
+      "sourceSnapshot": {
+        "date": "2026-10-13",
+        "label": "ORCID Public Data File 2026 (public data as of October 13, 2026; published 2026-10-22). NOT used by the Phase 16c real-data run, which staged snapshot=2026-11-20: the committed Public API sample of 1 record."
+      }
+    },
+    "crossref": {
+      "date": "2026-11-20",
+      "basis": "files listed under --input-root; a stage that reuses earlier output does not re-read or re-verify them",
+      "snapshots": [
+        {
+          "snapshot": "2026-11-20",
+          "files": [
+            "crossref-works-api-linked.jsonl"
+          ]
+        }
+      ],
+      "sourceSnapshot": {
+        "date": "${RETRIEVAL_DATE}",
+        "label": "REST API route: Crossref metadata is live, so the snapshot of record is the UTC date of <out>/RETRIEVED_AT (the latest batch retrieval time; per-batch times are in the .meta files and the span in <out>/RETRIEVAL_WINDOW), written by download.sh and recorded in the run manifest. The committed sample reflects API state at 2026-11-20T02:06:32Z. Phase 16c real-data run staged snapshot=2026-11-20: that sample only."
+      }
+    }
+  },
+  "runIds": {
+    "localRunName": "real-2026-11-cap30k"
+  },
+  "configuration": {
+    "stages": "er,spark",
+    "hadoopReducers": "8",
+    "inputRoot": "/home/olmos/sc-input/real-2026-11",
+    "inputFiles": [
+      "crossref/snapshot=2026-11-20/crossref-works-api-linked.jsonl",
+      "dblp/snapshot=2026-11-01/dblp-2023-06-28.dtd",
+      "dblp/snapshot=2026-11-01/dblp-2026-11-01.xml.gz",
+      "openalex/snapshot=2026-10-14/openalex-authors-snapshot-2026-10-14-excerpt.jsonl",
+      "openalex/snapshot=2026-10-14/openalex-works-snapshot-2026-10-14-excerpt.jsonl",
+      "openalex/snapshot=2026-11-20/openalex-works-api-linked.jsonl",
+      "orcid/snapshot=2026-11-20/orcid-0000-0002-1825-0097-record.xml"
+    ],
+    "heap": "5g",
+    "dblpMaxWorks": "dev.conf",
+    "erAdjudicator": "off",
+    "sparkConfig": "modules/spark/config/local-run.properties (locations overridden)"
+  },
+  "outputs": {
+    "hadoop": "/home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k/hadoop",
+    "er": "/home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k/er",
+    "spark": "/home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k/spark"
+  }
+}

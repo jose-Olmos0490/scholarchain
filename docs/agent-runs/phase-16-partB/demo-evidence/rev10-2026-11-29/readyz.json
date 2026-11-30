@@ -1,0 +1,1 @@
+{"status":"ready","checks":{"dynamodb":"ok","neptune":"ok","s3Vectors":"ok","s3":"ok","apiKeys":"ok","researcherDirectoryAdapter":"ok","edgeSupportAdapter":"ok","analyticsAdapter":"ok"}}

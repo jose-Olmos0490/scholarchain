@@ -1,0 +1,200 @@
+[info] Condition : isnotnull(label#24220)
+[info] (142) Project
+[info] Output [3]: [windowStartYear#24217, windowEndYear#24218, label#24220 AS componentId#24222]
+[info] Input [4]: [windowStartYear#24217, windowEndYear#24218, node#24219, label#24220]
+[info] (143) HashAggregate
+[info] Input [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Keys [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Functions: []
+[info] Aggregate Attributes: []
+[info] Results [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] (144) Exchange
+[info] Input [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Arguments: hashpartitioning(windowStartYear#24217, windowEndYear#24218, componentId#24222, 32), ENSURE_REQUIREMENTS, [plan_id=240006]
+[info] (145) HashAggregate
+[info] Input [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Keys [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Functions: []
+[info] Aggregate Attributes: []
+[info] Results [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] (146) Sort
+[info] Input [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Arguments: [windowStartYear#24217 ASC NULLS FIRST, windowEndYear#24218 ASC NULLS FIRST, componentId#24222 ASC NULLS FIRST], false, 0
+[info] (147) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#24211, windowEndYear#24212, componentId#24216]
+[info] Right keys [3]: [windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] Join type: Inner
+[info] Join condition: None
+[info] (148) Project
+[info] Output [3]: [windowStartYear#24211, windowEndYear#24212, researcherId#24215 AS a#24265]
+[info] Input [7]: [windowStartYear#24211, windowEndYear#24212, researcherId#24215, componentId#24216, windowStartYear#24217, windowEndYear#24218, componentId#24222]
+[info] (149) Exchange
+[info] Input [3]: [windowStartYear#24211, windowEndYear#24212, a#24265]
+[info] Arguments: hashpartitioning(windowStartYear#24211, windowEndYear#24212, a#24265, 32), ENSURE_REQUIREMENTS, [plan_id=240018]
+[info] (150) Sort
+[info] Input [3]: [windowStartYear#24211, windowEndYear#24212, a#24265]
+[info] Arguments: [windowStartYear#24211 ASC NULLS FIRST, windowEndYear#24212 ASC NULLS FIRST, a#24265 ASC NULLS FIRST], false, 0
+[info] (151) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#24183, windowEndYear#24184, a#24193]
+[info] Right keys [3]: [windowStartYear#24211, windowEndYear#24212, a#24265]
+[info] Join type: Inner
+[info] Join condition: None
+[info] (152) Project
+[info] Output [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, b#24194]
+[info] Input [7]: [windowStartYear#24183, windowEndYear#24184, a#24193, b#24194, windowStartYear#24211, windowEndYear#24212, a#24265]
+[info] (153) Exchange
+[info] Input [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, b#24194]
+[info] Arguments: hashpartitioning(windowStartYear#24183, windowEndYear#24184, b#24194, 32), ENSURE_REQUIREMENTS, [plan_id=240034]
+[info] (154) Sort
+[info] Input [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, b#24194]
+[info] Arguments: [windowStartYear#24183 ASC NULLS FIRST, windowEndYear#24184 ASC NULLS FIRST, b#24194 ASC NULLS FIRST], false, 0
+[info] (155) Scan ExistingRDD
+[info] Output [4]: [windowStartYear#24266, windowEndYear#24267, node#24268, label#24269]
+[info] Arguments: [windowStartYear#24266, windowEndYear#24267, node#24268, label#24269], MapPartitionsRDD[1800] at createDataFrame at ConnectedComponents.scala:126, ExistingRDD, UnknownPartitioning(0)
+[info] (156) Filter
+[info] Input [4]: [windowStartYear#24266, windowEndYear#24267, node#24268, label#24269]
+[info] Condition : (isnotnull(label#24269) AND isnotnull(node#24268))
+[info] (157) Project
+[info] Output [4]: [windowStartYear#24266, windowEndYear#24267, node#24268 AS researcherId#24270, label#24269 AS componentId#24271]
+[info] Input [4]: [windowStartYear#24266, windowEndYear#24267, node#24268, label#24269]
+[info] (158) Exchange
+[info] Input [4]: [windowStartYear#24266, windowEndYear#24267, researcherId#24270, componentId#24271]
+[info] Arguments: hashpartitioning(windowStartYear#24266, windowEndYear#24267, componentId#24271, 32), ENSURE_REQUIREMENTS, [plan_id=240027]
+[info] (159) Sort
+[info] Input [4]: [windowStartYear#24266, windowEndYear#24267, researcherId#24270, componentId#24271]
+[info] Arguments: [windowStartYear#24266 ASC NULLS FIRST, windowEndYear#24267 ASC NULLS FIRST, componentId#24271 ASC NULLS FIRST], false, 0
+[info] (160) Scan ExistingRDD
+[info] Output [4]: [windowStartYear#24272, windowEndYear#24273, node#24274, label#24275]
+[info] Arguments: [windowStartYear#24272, windowEndYear#24273, node#24274, label#24275], MapPartitionsRDD[1800] at createDataFrame at ConnectedComponents.scala:126, ExistingRDD, UnknownPartitioning(0)
+[info] (161) Filter
+[info] Input [4]: [windowStartYear#24272, windowEndYear#24273, node#24274, label#24275]
+[info] Condition : isnotnull(label#24275)
+[info] (162) Project
+[info] Output [3]: [windowStartYear#24272, windowEndYear#24273, label#24275 AS componentId#24277]
+[info] Input [4]: [windowStartYear#24272, windowEndYear#24273, node#24274, label#24275]
+[info] (163) HashAggregate
+[info] Input [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Keys [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Functions: []
+[info] Aggregate Attributes: []
+[info] Results [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] (164) Exchange
+[info] Input [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Arguments: hashpartitioning(windowStartYear#24272, windowEndYear#24273, componentId#24277, 32), ENSURE_REQUIREMENTS, [plan_id=240023]
+[info] (165) HashAggregate
+[info] Input [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Keys [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Functions: []
+[info] Aggregate Attributes: []
+[info] Results [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] (166) Sort
+[info] Input [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Arguments: [windowStartYear#24272 ASC NULLS FIRST, windowEndYear#24273 ASC NULLS FIRST, componentId#24277 ASC NULLS FIRST], false, 0
+[info] (167) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#24266, windowEndYear#24267, componentId#24271]
+[info] Right keys [3]: [windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] Join type: Inner
+[info] Join condition: None
+[info] (168) Project
+[info] Output [3]: [windowStartYear#24266, windowEndYear#24267, researcherId#24270 AS b#24320]
+[info] Input [7]: [windowStartYear#24266, windowEndYear#24267, researcherId#24270, componentId#24271, windowStartYear#24272, windowEndYear#24273, componentId#24277]
+[info] (169) Exchange
+[info] Input [3]: [windowStartYear#24266, windowEndYear#24267, b#24320]
+[info] Arguments: hashpartitioning(windowStartYear#24266, windowEndYear#24267, b#24320, 32), ENSURE_REQUIREMENTS, [plan_id=240035]
+[info] (170) Sort
+[info] Input [3]: [windowStartYear#24266, windowEndYear#24267, b#24320]
+[info] Arguments: [windowStartYear#24266 ASC NULLS FIRST, windowEndYear#24267 ASC NULLS FIRST, b#24320 ASC NULLS FIRST], false, 0
+[info] (171) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#24183, windowEndYear#24184, b#24194]
+[info] Right keys [3]: [windowStartYear#24266, windowEndYear#24267, b#24320]
+[info] Join type: Inner
+[info] Join condition: None
+[info] (172) Project
+[info] Output [3]: [windowStartYear#24183, windowEndYear#24184, a#24193]
+[info] Input [7]: [windowStartYear#24183, windowEndYear#24184, a#24193, b#24194, windowStartYear#24266, windowEndYear#24267, b#24320]
+[info] (173) HashAggregate
+[info] Input [3]: [windowStartYear#24183, windowEndYear#24184, a#24193]
+[info] Keys [3]: [windowStartYear#24183, windowEndYear#24184, a#24193]
+[info] Functions [1]: [partial_count(1)]
+[info] Aggregate Attributes [1]: [count#25026L]
+[info] Results [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, count#25027L]
+[info] (174) Exchange
+[info] Input [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, count#25027L]
+[info] Arguments: hashpartitioning(windowStartYear#24183, windowEndYear#24184, a#24193, 32), ENSURE_REQUIREMENTS, [plan_id=240042]
+[info] (175) HashAggregate
+[info] Input [4]: [windowStartYear#24183, windowEndYear#24184, a#24193, count#25027L]
+[info] Keys [3]: [windowStartYear#24183, windowEndYear#24184, a#24193]
+[info] Functions [1]: [count(1)]
+[info] Aggregate Attributes [1]: [count(1)#24060L]
+[info] Results [4]: [windowStartYear#24183, windowEndYear#24184, a#24193 AS node#24321, cast(count(1)#24060L as int) AS aliveDegree#24322]
+[info] (176) Sort
+[info] Input [4]: [windowStartYear#24183, windowEndYear#24184, node#24321, aliveDegree#24322]
+[info] Arguments: [windowStartYear#24183 ASC NULLS FIRST, windowEndYear#24184 ASC NULLS FIRST, node#24321 ASC NULLS FIRST], false, 0
+[info] (177) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#24125, windowEndYear#24126, node#24176]
+[info] Right keys [3]: [windowStartYear#24183, windowEndYear#24184, node#24321]
+[info] Join type: LeftOuter
+[info] Join condition: None
+[info] (178) Project
+[info] Output [3]: [windowStartYear#24125, windowEndYear#24126, coalesce(aliveDegree#24322, 0) AS aliveDegree#24323]
+[info] Input [7]: [windowStartYear#24125, windowEndYear#24126, node#24176, windowStartYear#24183, windowEndYear#24184, node#24321, aliveDegree#24322]
+[info] (179) HashAggregate
+[info] Input [3]: [windowStartYear#24125, windowEndYear#24126, aliveDegree#24323]
+[info] Keys [2]: [windowStartYear#24125, windowEndYear#24126]
+[info] Functions [1]: [partial_min(aliveDegree#24323)]
+[info] Aggregate Attributes [1]: [min#25028]
+[info] Results [3]: [windowStartYear#24125, windowEndYear#24126, min#25029]
+[info] (180) Exchange
+[info] Input [3]: [windowStartYear#24125, windowEndYear#24126, min#25029]
+[info] Arguments: hashpartitioning(windowStartYear#24125, windowEndYear#24126, 32), ENSURE_REQUIREMENTS, [plan_id=240053]
+[info] (181) HashAggregate
+[info] Input [3]: [windowStartYear#24125, windowEndYear#24126, min#25029]
+[info] Keys [2]: [windowStartYear#24125, windowEndYear#24126]
+[info] Functions [1]: [min(aliveDegree#24323)]
+[info] Aggregate Attributes [1]: [min(aliveDegree#24323)#24121]
+[info] Results [3]: [windowStartYear#24125, windowEndYear#24126, min(aliveDegree#24323)#24121 AS minDegree#24116]
+[info] (182) Sort
+[info] Input [3]: [windowStartYear#24125, windowEndYear#24126, minDegree#24116]
+[info] Arguments: [windowStartYear#24125 ASC NULLS FIRST, windowEndYear#24126 ASC NULLS FIRST], false, 0
+[info] (183) SortMergeJoin
+[info] Left keys [2]: [windowStartYear#24325, windowEndYear#24326]
+[info] Right keys [2]: [windowStartYear#24125, windowEndYear#24126]
+[info] Join type: Inner
+[info] Join condition: None
+[info] (184) Project
+[info] Output [5]: [windowStartYear#24325, windowEndYear#24326, node#24376, aliveDegree#24115, minDegree#24116]
+[info] Input [7]: [windowStartYear#24325, windowEndYear#24326, node#24376, aliveDegree#24115, windowStartYear#24125, windowEndYear#24126, minDegree#24116]
+[info] (185) LocalTableScan
+[info] Output [3]: [windowStartYear#24122, windowEndYear#24123, level#24124]
+[info] Arguments: [windowStartYear#24122, windowEndYear#24123, level#24124]
+[info] (186) BroadcastExchange
+[info] Input [3]: [windowStartYear#24122, windowEndYear#24123, level#24124]
+[info] Arguments: HashedRelationBroadcastMode(List((shiftleft(cast(input[0, int, false] as bigint), 32) | (cast(input[1, int, false] as bigint) & 4294967295))),false), [plan_id=240063]
+[info] (187) BroadcastHashJoin
+[info] Left keys [2]: [windowStartYear#24325, windowEndYear#24326]
+[info] Right keys [2]: [windowStartYear#24122, windowEndYear#24123]
+[info] Join type: Inner
+[info] Join condition: (aliveDegree#24115 <= greatest(level#24124, minDegree#24116))
+[info] (188) Project
+[info] Output [4]: [windowStartYear#24325, windowEndYear#24326, node#24376, greatest(level#24124, minDegree#24116) AS kEff#24324]
+[info] Input [8]: [windowStartYear#24325, windowEndYear#24326, node#24376, aliveDegree#24115, minDegree#24116, windowStartYear#24122, windowEndYear#24123, level#24124]
+[info] (189) Exchange
+[info] Input [4]: [windowStartYear#24325, windowEndYear#24326, node#24376, kEff#24324]
+[info] Arguments: hashpartitioning(windowStartYear#24325, windowEndYear#24326, node#24376, 32), ENSURE_REQUIREMENTS, [plan_id=240068]
+[info] (190) Sort
+[info] Input [4]: [windowStartYear#24325, windowEndYear#24326, node#24376, kEff#24324]
+[info] Arguments: [windowStartYear#24325 ASC NULLS FIRST, windowEndYear#24326 ASC NULLS FIRST, node#24376 ASC NULLS FIRST], false, 0
+[info] (191) SortMergeJoin
+[info] Left keys [3]: [windowStartYear#20012, windowEndYear#20013, node#23876]
+[info] Right keys [3]: [windowStartYear#24325, windowEndYear#24326, node#24376]
+[info] Join type: LeftOuter
+[info] Join condition: None
+[info] (192) Project
+[info] Output [6]: [windowStartYear#20012, windowEndYear#20013, node#23876, degree#23877L, kEff#24324 AS coreness#24379, isnotnull(kEff#24324) AS removedNow#24380]
+[info] Input [8]: [windowStartYear#20012, windowEndYear#20013, node#23876, degree#23877L, windowStartYear#24325, windowEndYear#24326, node#24376, kEff#24324]
+[info] (193) AdaptiveSparkPlan
+[info] Output [6]: [windowStartYear#20012, windowEndYear#20013, node#23876, degree#23877L, coreness#24379, removedNow#24380]
+[info] Arguments: isFinalPlan=false
+[success] Total time: 1378 s (0:22:58.0), completed Nov 28, 2026, 8:19:47 PM
+INFO: PIPELINE_RUN_RECORD=/home/olmos/scholarchain/build/pipeline-run-real-2026-11-cap30k.json
+==> [run-bounded-pipeline.sh] STEP: local run complete: outputs under /home/olmos/scholarchain/target/pipeline-local/real-2026-11-cap30k

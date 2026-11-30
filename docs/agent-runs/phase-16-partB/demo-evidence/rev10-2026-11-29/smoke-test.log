@@ -1,0 +1,19 @@
+==> [smoke-test.sh] STEP: locate the load balancer
+INFO: base url: http://ALB_HOSTNAME
+==> [smoke-test.sh] STEP: liveness: GET /healthz
+PASS healthz                GET /healthz -> 200
+==> [smoke-test.sh] STEP: readiness: GET /readyz
+PASS readyz                 GET /readyz -> 200
+==> [smoke-test.sh] STEP: one bounded query: POST /v1/query
+FAIL query                  POST /v1/query -> 502 (expected 200)
+FAIL query-id           no queryId in the response
+==> [smoke-test.sh] STEP: one evidence fetch: GET /v1/evidence/{id}
+FAIL evidence            the query returned no evidence ID to fetch
+==> [smoke-test.sh] STEP: idempotency: same key and body replays the same query
+FAIL replay                 POST /v1/query -> 502 (expected 200)
+FAIL idempotent-replay    queryId '' vs '' or no Idempotent-Replayed header
+==> [smoke-test.sh] STEP: expected errors: no token -> 401, unsupported operation -> 422
+PASS no-token               POST /v1/query -> 401
+PASS bad-operation          POST /v1/query -> 422
+==> [smoke-test.sh] STEP: summary
+SMOKE RESULT: FAIL (5 check(s) failed)

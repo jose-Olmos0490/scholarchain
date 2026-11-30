@@ -1,0 +1,33 @@
+{
+ "label": "LATER OPERATOR-REPORTED FACTS. Not raw data and not measured by an agent. Added after raw/ was frozen; where they differ from raw/operator-facts.json, these are newer. Where a later note line corrects an earlier one, the later line is stated.",
+ "sources": {
+  "notes": "docs/agent-runs/phase-16-partB/human-notes.md lines 11-23 (and line 8), appended by the human",
+  "workOrder": "Phase 16 Part B work orders to experiment-engineer, 2026-11-29"
+ },
+ "timeZone": "note lines give no zone; the afternoon times from ~16:00 are taken as CST, as in the work order",
+ "facts": [
+  {"topic": "spend-limit", "time": "2026-11-29 ~16:00", "source": "work order; notes line 11", "statement": "RESOLVED. The AWS account spend limit paused resources; Neptune was stopped and rds:StartDBCluster was denied by the pause SCP. The operator raised the limit to USD 50."},
+  {"topic": "neptune", "time": "2026-11-29 16:10", "source": "notes line 11", "statement": "Neptune resumed; instance available (cluster backing-up)."},
+  {"topic": "embeddings-first-run", "time": "2026-11-29 16:04", "source": "notes line 12", "statement": "IngestMain --limit 10000 wrote 0 vectors; all 10,000 rejected, EmbeddingProviderException, Voyage API HTTP 429 after 3 attempts (free tier 3 RPM and 10K TPM); voyage tokens=0; render rejects=30."},
+  {"topic": "dynamo", "time": "2026-11-29 16:08", "source": "notes line 13", "statement": "A stray LoadMain process (dynamo,s3,neptune-csv) was killed; the load was stopped on purpose. The note gives the DynamoDB figure as the load manifest's 2,130,254 rows."},
+  {"topic": "loadmain-packaging", "time": "2026-11-29 16:13", "source": "notes line 15", "statement": "Neptune load via LoadMain in the query-api:12 image failed with ClassNotFoundException; /app/lib is not readable by the service user. Packaging defect."},
+  {"topic": "neptune-fallback", "time": "2026-11-29 16:20", "source": "notes line 16", "statement": "Fallback one-off ECS task calling the Neptune loader API with curl and SigV4, same parameters as LoadMain except failOnError=FALSE. The first POST /loader hung (60 s timeout)."},
+  {"topic": "neptune-egress", "time": "2026-11-29 16:23", "source": "notes line 17", "statement": "The Neptune security group had no egress rules, so Neptune could not reach S3. Manual fix: egress tcp/443 to the S3 prefix list. This is drift outside Terraform, to be removed at cleanup."},
+  {"topic": "neptune-bulk-load", "time": "2026-11-29 16:24-16:48", "source": "notes line 18", "statement": "LOAD_COMPLETED: totalRecords 6,941,610, totalDuplicates 94,368, parsingErrors 0, insertErrors 0, totalTimeSpent 1412 s (db.serverless, max 4 NCU)."},
+  {"topic": "embeddings-reruns", "time": "2026-11-29 16:31-16:46", "source": "notes line 19", "statement": "Rerun 1: VOYAGE_API_KEY not set. Rerun 2 (--limit 200): STORAGE_REFUSED, the immutable per-run ingestion manifest was already written by the 16:04 run. Vector count still 0; final count TODO(human)."},
+  {"topic": "manual-queries", "time": "2026-11-29 16:39-16:50", "source": "notes line 21; revision label corrected by lines 22-23", "statement": "/readyz all ok, served run run:2bc12c50...838e. RESEARCHER_RANKING by distinct coauthor count returned 200 abstained (2016-2020: window not stored; 2000-2025: NO_DETERMINISTIC_EVIDENCE); GET /v1/explain returned 200. The note labels this revision 12."},
+  {"topic": "correction", "time": "2026-11-29 16:52", "source": "notes line 22", "statement": "GET /v1/graph/nodes shows the metrics overlay merged correctly; the suspected duplicate-row cause is disproven. Services are on revision 10. Smoke test FAIL (5 checks): healthz, readyz, 401 and 422 pass; query and replay 502, evidence not reached."},
+  {"topic": "services", "time": "2026-11-29 16:54", "source": "notes line 23", "statement": "Revision 12 (image 83eadcc) could not start; ECS stopped the pending task at 16:17 and revision 10 (image 3c3e1a1) was kept. Same root cause as the LoadMain failure. On revision 10: GET /v1/graph/nodes 200 with Neptune data; POST /v1/query DIRECT_COAUTHORS 502 DOWNSTREAM_FAILURE stage=synthesis."},
+  {"topic": "rag-limits", "time": "2026-11-29", "source": "notes line 8", "statement": "Five SCHOLARCHAIN_RAG_* limits were set by hand and are in no deployed configuration."}
+ ],
+ "values": {
+  "embeddingsFirstRun": {"limit": 10000, "vectorsWritten": 0, "providerRejected": 10000, "renderRejects": 30, "voyageTokens": 0},
+  "embeddingsReruns": [
+   {"run": "rerun 1", "outcome": "VOYAGE_API_KEY not set"},
+   {"run": "rerun 2 (--limit 200)", "outcome": "STORAGE_REFUSED on the immutable ingestion manifest"}
+  ],
+  "vectorsAtLastReport": 0,
+  "neptuneBulkLoad": {"status": "LOAD_COMPLETED", "totalRecords": 6941610, "totalDuplicates": 94368, "parsingErrors": 0, "insertErrors": 0, "totalTimeSpentSeconds": 1412, "failOnError": "FALSE"},
+  "dynamoFigureGivenByNote": 2130254
+ }
+}

@@ -1,0 +1,10 @@
+{
+    "State": "TERMINATED_WITH_ERRORS",
+    "StateChangeReason": {
+        "Message": "Error while calling createVPCEndpoint to create 'emr-service' endpoint in VPC vpc-0451d58a4404691f8. Ec2 error message: You are not authorized to perform this operation. User: arn:aws:sts::<ACCOUNT_ID>:assumed-role/scholarchain-dev-emr-service/ElasticMapReduceSession is not authorized to perform: ec2:CreateVpcEndpoint on resource: arn:aws:ec2:us-east-2:<ACCOUNT_ID>:vpc/vpc-0451d58a4404691f8 becaus"
+    },
+    "Timeline": {
+        "CreationDateTime": "2026-11-29T02:42:28.922000-06:00",
+        "EndDateTime": "2026-11-29T02:42:33.092000-06:00"
+    }
+}

@@ -1,0 +1,37 @@
+{
+  "environment": "dev",
+  "gitSha": "83eadcc",
+  "account": "<ACCOUNT_ID>",
+  "region": "us-east-2",
+  "deployedAtUtc": "2026-11-29T08:56:06Z",
+  "approvedPlanSha256": "dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6",
+  "services": [
+    {
+      "service": "query-api",
+      "image": "<ACCOUNT_ID>.dkr.ecr.us-east-2.amazonaws.com/scholarchain/dev/query-api:83eadcc",
+      "digest": "sha256:14015aab3e22e84a2c5ec209f42c3fd39fa244388466f08a1a4534c9e884434c",
+      "taskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-query-api:12",
+      "taskDefinitionRevision": 12,
+      "previousTaskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-query-api:10",
+      "previousTaskDefinitionRevision": 10
+    },
+    {
+      "service": "graph-evidence-api",
+      "image": "<ACCOUNT_ID>.dkr.ecr.us-east-2.amazonaws.com/scholarchain/dev/graph-evidence-api:83eadcc",
+      "digest": "sha256:051681a6362d7965896dc9edca934316a05316faf43dcb4100203a0a7f46a204",
+      "taskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-graph-evidence-api:12",
+      "taskDefinitionRevision": 12,
+      "previousTaskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-graph-evidence-api:10",
+      "previousTaskDefinitionRevision": 10
+    },
+    {
+      "service": "embedding-worker",
+      "image": "<ACCOUNT_ID>.dkr.ecr.us-east-2.amazonaws.com/scholarchain/dev/embedding-worker:83eadcc",
+      "digest": "sha256:3599fd198faf8bc9e78de98b39d06589e227448d9e29c3f0350abcaa3b534be7",
+      "taskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-embedding-worker:12",
+      "taskDefinitionRevision": 12,
+      "previousTaskDefinition": "arn:aws:ecs:us-east-2:<ACCOUNT_ID>:task-definition/scholarchain-dev-embedding-worker:10",
+      "previousTaskDefinitionRevision": 10
+    }
+  ]
+}

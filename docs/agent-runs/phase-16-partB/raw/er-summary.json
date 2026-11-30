@@ -1,0 +1,70 @@
+{
+  "runId": "run:6ae00d0464c1a9921d2545820b26c7ca6efa2903951dd48825432d8a2970cb4e",
+  "policyVersion": "er-v1",
+  "policyRevision": "er-v1-r2",
+  "featureVersion": "er-features-v2",
+  "thresholds": {
+    "acceptThreshold": 0.8,
+    "rejectThreshold": 0.45,
+    "llmBandMin": 0.6,
+    "llmBandMax": 0.8
+  },
+  "cutoffs": {
+    "minSurnameSimilarity": 0.85,
+    "minSharedIdTitleSimilarity": 0.5,
+    "llmMinConfidence": 0.7,
+    "sources": {
+      "llmMinConfidence": "properties-file:er-v1-thresholds.properties#llmMinConfidence",
+      "minSharedIdTitleSimilarity": "properties-file:er-v1-thresholds.properties#minSharedIdTitleSimilarity",
+      "minSurnameSimilarity": "properties-file:er-v1-thresholds.properties#minSurnameSimilarity"
+    },
+    "sourceSha256": "sha256:84ccc14967fed0b4b210d5b1dc1bf45508e3efa05d05f14eca868e03018fdf85",
+    "propertiesFile": "modules/entity-resolution/config/er-v1-thresholds.properties"
+  },
+  "adjudicator": "off",
+  "adjudicationModelVersion": null,
+  "adjudicationPromptVersion": null,
+  "adjudicatorIsFake": false,
+  "inputs": {
+    "files": 136,
+    "works": 29969,
+    "matchCandidates": 787605,
+    "exactIdentifierOutcomes": 1997,
+    "researcherNodes": 22,
+    "invalidRows": {}
+  },
+  "pairs": {
+    "total": 787738,
+    "fromMatchCandidates": 787605,
+    "fromExactOutcomesOnly": 133,
+    "unknownRefs": 0,
+    "skippedSameWorkMentions": 0
+  },
+  "decisionsByKindAndOutcome": {
+    "researcher/ACCEPTED": 6121,
+    "researcher/CONFLICT": 65,
+    "researcher/REJECTED": 141773,
+    "researcher/UNRESOLVED": 636767,
+    "work/ACCEPTED": 9,
+    "work/CONFLICT": 11,
+    "work/REJECTED": 2992
+  },
+  "decisionsByKindAndPath": {
+    "researcher/DETERMINISTIC_BIBLIOGRAPHIC": 25,
+    "researcher/EXACT_ID": 119818,
+    "researcher/PROBABILISTIC": 664883,
+    "work/EXACT_ID": 3010,
+    "work/PROBABILISTIC": 2
+  },
+  "unresolvedRateByKind": {
+    "researcher": 0.8114513855791703,
+    "work": 0
+  },
+  "llmBand": {
+    "pairsInBand": 12675,
+    "adjudicated": 0,
+    "decidedByLlm": 0
+  },
+  "reviewQueue": null,
+  "outputDir": "target/pipeline-local/real-2026-11-cap30k/er/run_id=6ae00d0464c1a9921d2545820b26c7ca6efa2903951dd48825432d8a2970cb4e"
+}

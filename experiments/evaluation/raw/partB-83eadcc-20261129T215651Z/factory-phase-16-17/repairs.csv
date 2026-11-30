@@ -1,0 +1,4 @@
+phase,repair_rounds_documented,needs_confirmation,note,source_file,source_line,anchor
+16,1,yes,review REQUEST_CHANGES then re-review APPROVE,docs/agent-runs/phase-16/human-gate.md,13,re-review APPROVE
+16b,2,yes,adversarial defect repair and review repair round 1,docs/agent-runs/phase-16b/agent-report.md,920,"## Review repairs, round 1"
+16c,1,yes,one review repair; further follow-up work orders not counted,docs/agent-runs/phase-16c/human-gate.md,5,Owner repaired

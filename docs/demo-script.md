@@ -1,51 +1,76 @@
-# ScholarChain demonstration script (DRAFT)
+# ScholarChain demonstration script
 
-Covers the 22 items of the course specification's "Demonstration requirements".
-The specification asks for live demonstration, not only screenshots.
+State on 2026-11-29. Covers only what can be shown. Items of the course
+specification's "Demonstration requirements" that cannot be shown are listed in
+[Limitations](#not-demonstrated-limitations). Video: TODO(human): video link
 
-Status of each item: **READY** (can be shown now; local or archived),
-**ARCHIVED** (only recorded evidence exists), **PENDING** (cannot be shown yet).
-No video has been recorded: PENDING. Cloud steps need the human's approval and
-credentials; none was rehearsed for this draft.
+**LIVE** means a command or view run during the demonstration. **ARCHIVED**
+means only a recorded file can be shown; say so on camera. The script was not
+rehearsed by its author, and nothing here that needs AWS was run.
 
-Before recording: start in the repository root; run `sbt clean check` and the
-[bounded local run](../README.md#bounded-local-data-run-no-cloud) in advance
-(about 40 minutes); hide account IDs, tokens, endpoints and log content; do not
-open the incident's log groups on screen; do not send a token over HTTP.
+## Before recording
 
-| # | Item | Status | Show | Say |
+1. Start in the repository root.
+2. Run `sbt clean check` and the
+   [bounded local run](../README.md#bounded-local-data-run-no-cloud) in advance
+   (about 40 minutes). Neither was replayed after the latest code changes. If
+   either fails, show the failure or the last recorded result and say so.
+3. Hide account IDs, tokens, endpoints and log content. Do not open the
+   incident's log groups. Do not send a token over HTTP on screen.
+
+## What is shown
+
+Numbers refer to the specification's list of 22 items.
+
+| # | Item | Mode | Show | Say |
 |---|---|---|---|---|
-| 1 | Private repository structure | READY | `ls`, GitHub page | modules, infra, scripts, experiments, docs |
-| 2 | Agent ownership map | READY | [docs/agents.md](agents.md) | one writer per artifact; one shared file |
-| 3 | An agent role file | READY | `.claude/agents/code-reviewer.md` | no write tools, no shell |
-| 4 | Hook blocks a probe | READY | the manual probe in the [README](../README.md#reproducing-the-agentic-workflow), then `.claude/hooks/validate-agent-files.sh --all`; show two more probes from its list | exit 2, nothing executed; at least three probes |
-| 5 | Test-stop gate | READY (stale case not rehearsed) | README replay exercise steps 3 and 4 | Stop is refused while the marker is stale |
-| 6 | Phase report and repair record | READY | `docs/agent-runs/phase-14b/agent-report.md`, `repair-01.md`, review reports | REQUEST_CHANGES, repair, APPROVE |
-| 7 | Clean `sbt check` | READY | tail of a pre-run `sbt clean check` | 2391 passed, 0 failed, 24 ignored and why |
-| 8 | Manifest and real samples | READY | `datasets/dataset-manifest.yaml`, `datasets/samples/`, `sha256sum -c` | four datasets, licenses, snapshots |
-| 9 | Hadoop execution and counters | READY (local only). EMR: PENDING | Hadoop run output, `counters.json` | **not run on EMR** |
-| 10 | Spark execution and graph outputs | READY (local only). EMR: PENDING | Spark `RUN` and `OUTPUT` lines | **not run on EMR**; small graph |
-| 11 | Neptune graph query | PENDING | cluster only | no load or query recorded |
-| 12 | DynamoDB run or query record | PENDING (live read not rehearsed). ARCHIVED: `docs/agent-runs/phase-14b/load-live.log` shows the run ledger entry | one read-only item from the run ledger | `load-dynamo` SUCCEEDED, `load-s3` first attempt FAILED |
-| 13 | S3 Vectors query with source pointers | PENDING | nothing to query | 0 vectors; Bedrock account block |
-| 14 | Complete user query through the API | PENDING | smoke log only (200, no evidence) | not a complete answer |
-| 15 | Evidence and explain endpoints | PENDING (live). Fixture shapes: [api-reference.md](api-reference.md) | label fixtures as illustrative | no real evidence ID exists |
-| 16 | Claim verification, one unsupported claim | READY (test with fake model). Live: PENDING | `sbt rag/test` (claim-verification specs in `modules/rag/src/test`) | verifier removes unsupported claims; fake model |
-| 17 | Scripts, replay instructions, clean-checkout bounded run | READY (local) | README sections; the local run in a fresh clone | cloud scripts not rerun |
-| 18 | Terraform plan or deployed resources | ARCHIVED. Live view: PENDING | `docs/agent-runs/phase-14/plan.sha256`, apply logs; `terraform validate` live | applied without EMR |
-| 19 | CloudWatch elasticity dashboard | PENDING (not verified to render experiment C) | dashboard, or `experiments/derived/C-embedding-backlog/` plots | one run only |
-| 20 | Scale-out and scale-in evidence | ARCHIVED | `experiments/derived/C-embedding-backlog/.../queue-timeline.svg`, `ecs-tasks.svg`; [evaluation.md 3](evaluation.md#3-performance-and-elasticity) | 0 to 2 to 0, but the workload **failed** |
-| 21 | One failure and recovery | ARCHIVED | [incident report](incidents/INC-20261125-debug-credential-logging.md) | detection, cause, fix `3c3e1a1`; **contained, not resolved** |
-| 22 | Cleanup or inventory evidence | PENDING | none yet | planned after the demo |
+| 1 | Private repository structure | LIVE | `ls`, repository page | modules, infra, scripts, experiments, docs, reports |
+| 2 | Agent ownership map | LIVE | [docs/agents.md](agents.md) | one writer per artifact; one shared file |
+| 3 | An agent role file | LIVE | `.claude/agents/code-reviewer.md` | no write tools, no shell |
+| 4 | Hook blocks a probe | LIVE | `.claude/hooks/validate-agent-files.sh --all` (`PASS=396`, replayed 2026-11-29), then the manual probe in the [README](../README.md#reproducing-the-agentic-workflow) | exit 2, nothing executed |
+| 5 | Test-stop gate | LIVE | README replay exercise steps 3 and 4 | Stop is refused while the marker is stale; the stale case was not rehearsed |
+| 6 | Phase report and repair record | LIVE | `docs/agent-runs/phase-14b/agent-report.md`, `repair-01.md`, review reports | REQUEST_CHANGES, repair, APPROVE |
+| 7 | Clean `sbt check` | LIVE (pre-run) | tail of the run from step 2 | counts as observed; 24 tests ignored and why |
+| 8 | Manifest and real samples | LIVE | `datasets/dataset-manifest.yaml`, `sha256sum -c SHA256SUMS` in `datasets/samples/` | four datasets, licenses, snapshots; enrichment is samples only |
+| 9 | Hadoop execution and counters | ARCHIVED (real data, local); LIVE small local run | [phase-16c report](agent-runs/phase-16c/agent-report.md): 29,924 works, 226,761 pairs, max team 184 | **local, not EMR** |
+| 10 | Spark execution and graph outputs | ARCHIVED (real data, local); LIVE small local run | [evaluation 10.3](evaluation.md#103-graph-built-from-real-data): 94,368 researchers, 224,113 edges, 18,573 components | **local, not EMR**; no topic edges |
+| 11 | Neptune graph query, through the API | LIVE if the environment is still up (not rehearsed); else ARCHIVED `graph-node.json` | `GET /v1/graph/nodes/<researcher id>` only. **Do not demonstrate neighbors**: it fails on revision 10 | a real Neptune node with name, ORCID, 2000-2025 metrics and provenance `run:2bc12c50...838e`; bulk load completed through a fallback task and a manual network fix |
+| 14 (partial) | A user query through the API | LIVE if up; else ARCHIVED `query-ranking-2000-2025.response.json`; **not a complete answer** | `/readyz` (`readyz.json`), `POST /v1/query` `RESEARCHER_RANKING` by `DISTINCT_COAUTHOR_COUNT`, window 2000-2025 | it **abstains** (`NO_DETERMINISTIC_EVIDENCE`), cause under investigation. The response is labelled with the sample run `run:f6023de3...`, not the loaded run: say so. `DIRECT_COAUTHORS` returns 502 at synthesis (blocked Bedrock on revision 10, human-stated) |
+| 15 (partial) | Explain endpoint | LIVE if up; else ARCHIVED `explain.json` | `GET /v1/explain/<queryId>` of the ranking query | stages and timings, 0 evidence items, 0 model tokens, verification `UNSUPPORTED`; there is no evidence ID to fetch |
+| 12 | DynamoDB run or query record | LIVE if the account is active (not rehearsed); else ARCHIVED | one read-only item from the run ledger or read model; [load log](agent-runs/phase-16-partB/raw/load-dynamo-partial.log) | the load is **partial** |
+| 16 | Claim verification, unsupported claim | LIVE test with a **fake** model | the claim-verification specs in `modules/rag/src/test` (`sbt rag/test`, not replayed today) | the verifier removes unsupported claims; no real model involved |
+| 17 | Scripts, replay instructions, clean-checkout bounded run | LIVE (local) | README sections; `scripts/`; the local run | cloud scripts are not run on camera |
+| 18 | Terraform plan or deployed resources | ARCHIVED | [plan summary](agent-runs/phase-16-partB/raw/plan-83eadcc-summary.txt), [deploy record](agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json); `terraform fmt -check` live | 0 stateful replacements; a recorded revision is not proof of what serves |
+| 20 | Scale-out and scale-in | ARCHIVED | plots under `experiments/derived/C-embedding-backlog/`; [evaluation 3](evaluation.md#3-performance-and-elasticity) | 0 to 2 to 0 tasks, but the workload **failed** |
+| 21 | One failure and recovery | ARCHIVED | [incident report](incidents/INC-20261125-debug-credential-logging.md); [spend-limit event](runbook.md#91-aws-account-spend-limit-paused-resources-resolved), [INC-20261129](incidents/INC-20261129-cloud-window.md) | credential logging: **contained, not resolved**; spend limit: resolved (operator-reported) |
+
+The ARCHIVED files named in rows 11, 14 and 15 are operator demo evidence, to be
+copied into `docs/agent-runs/phase-16-partB/`. Do not show line 2 of
+`smoke-test.log` (load balancer hostname).
+
+## Not demonstrated (limitations)
+
+| # | Item | Why |
+|---|---|---|
+| 13 | S3 Vectors query with source pointers | no query is recorded; 0 vectors at the last report. TODO(human): vector count |
+| 14 | **Complete** user query through the API | no evidence-backed answer has been observed; the smoke test result is `FAIL (5 check(s) failed)`: `query`, `query-id`, `evidence`, `replay`, `idempotent-replay` |
+| 15 | **Evidence** endpoint for an answer | no real evidence ID is recorded. The shapes in [api-reference.md](api-reference.md) are illustrative fixtures |
+| 19 | CloudWatch elasticity dashboard | not verified to display the experiment data |
+| 22 | Cleanup or resource inventory | cleanup not run or rehearsed. TODO(human): cleanup inventory |
+
+Also state: the EMR attempt failed (missing `ec2:CreateVpcEndpoint`), retrieval
+and answer quality were not evaluated, only experiment C ran, and the running
+services are the older revision 10, **not** `83eadcc`, whose image could not
+start. Do not send the demo token on screen; the ALB is plain HTTP.
 
 ## Suggested order and timing (illustrative)
 
 1. Problem and architecture (2 min): [architecture.md](architecture.md).
 2. Agent factory: items 1-6 (5 min).
-3. Build and data: items 7-10, 17 (5 min).
-4. Cloud and runtime: items 11-16, 18 (5 min). State plainly what is pending.
-5. Operations: items 19-22 (3 min).
-6. Limitations (1 min).
+3. Build and data: items 7-10, 17 (6 min).
+4. Cloud: items 11, 12, 14, 15, 16, 18 (5 min).
+5. Operations: items 20, 21 (3 min).
+6. Limitations: the table above (2 min).
 
 ## Questions to be ready for
 
@@ -55,4 +80,5 @@ open the incident's log groups on screen; do not send a token over HTTP.
   weak ([evaluation.md 1](evaluation.md#1-entity-resolution)).
 - How an edge traces to a DBLP record.
 - Why the model cannot state a number that is not in the evidence.
-- What went wrong: Bedrock block, credential logging, plain HTTP, ack-on-reject.
+- What went wrong: Bedrock block, credential logging, plain HTTP, EMR
+  permission, spend limit, partial load, embedding rate limit.

@@ -1,0 +1,11 @@
+39acbf6e8f0d6f0a5f1a935bfe861f16b5126310da14b50ae483e04ec38d3837  docs/agent-runs/phase-16-partB/human-notes.md
+d54db357c342d2f8f14a8a46d00da2c96f5a055d7f6070a76c2e50f346311aee  docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json
+d9611b4b11bb4de560a1c5b926b58f412287844eeb8565e29ebbeda743ba7d9a  docs/agent-runs/phase-16-partB/raw/emr-failure-j-009638610IM4DPX6TO6E.json
+98c377be123a310b5adc6074887c6597c0d67d78e22aa783feb2101a2e3107fd  docs/agent-runs/phase-16-partB/raw/er-summary.json
+b373829cc1e56d9df6e15d5a31f54bfd9f1b33421596b79d56bc9e8cd99962a6  docs/agent-runs/phase-16-partB/raw/load-dynamo-partial.log
+46f9b157cc3484f61b0ebf8484c9deec15aaac2a1db23f10d46bf6f23a3e2bfd  docs/agent-runs/phase-16-partB/raw/load-s3nep.log
+f52611ce6795aa0e1a82d7a4d593989388d173acd06650f35fb4ff24566cfb88  docs/agent-runs/phase-16-partB/raw/pipeline-run-real-2026-11-cap30k.json
+26f25f02b193802c6d17641af0ad4dff960a29772e0c29baac3f04babc50084f  docs/agent-runs/phase-16-partB/raw/plan-83eadcc-summary.txt
+ae0734ddf0f9a2ac6b0b227c7c0244703591f9fc3c0245c900f9a297c7a501ae  docs/agent-runs/phase-16-partB/raw/plan-summary.json
+44ef9a9a67158c9bb38762e895dccec01166f213a48cc4bba245002c84454de2  docs/agent-runs/phase-16-partB/raw/rehearsal-er-spark-tail.log
+bc84986e5a9d5e1720b82e31e545f64f9406317bbb51fec437dff74638d6daeb  docs/agent-runs/phase-16-partB/raw/semantic-export-manifest.json

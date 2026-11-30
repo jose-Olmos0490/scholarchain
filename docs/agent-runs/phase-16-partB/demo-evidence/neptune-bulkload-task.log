@@ -1,0 +1,58 @@
+POST /loader format=opencypher mode=NEW failOnError=FALSE parallelism=MEDIUM
+curl: (28) Operation timed out after 60002 milliseconds with 0 bytes received
+status: {"status":"healthy","startTime":"SunNov2922:09:59UTC2026","dbEngineVersion":"1.4.0.0.R2","role":"writer","dfeQueryEngine":"viaQueryHint","gremlin":{"version":"tinkerpop-3.7.1"},"sparql":{"version":"sp
+loads: {"status":"200OK","payload":{"loadIds":[]}}
+POST /loader format=opencypher mode=NEW failOnError=FALSE parallelism=MEDIUM
+start: {
+    "status" : "200 OK",
+    "payload" : {
+        "loadId" : "338bcd30-ffe6-4551-b746-dbb44106e2ae"
+    }
+}
+22:24:25 LOAD_IN_PROGRESS
+22:24:55 LOAD_IN_PROGRESS
+22:25:25 LOAD_IN_PROGRESS
+22:25:56 LOAD_IN_PROGRESS
+22:26:26 LOAD_IN_PROGRESS
+22:26:56 LOAD_IN_PROGRESS
+22:27:26 LOAD_IN_PROGRESS
+22:27:56 LOAD_IN_PROGRESS
+22:28:27 LOAD_IN_PROGRESS
+22:28:57 LOAD_IN_PROGRESS
+22:29:28 LOAD_IN_PROGRESS
+22:29:58 LOAD_IN_PROGRESS
+22:30:28 LOAD_IN_PROGRESS
+22:30:59 LOAD_IN_PROGRESS
+22:31:29 LOAD_IN_PROGRESS
+22:31:59 LOAD_IN_PROGRESS
+22:32:29 LOAD_IN_PROGRESS
+22:32:59 LOAD_IN_PROGRESS
+22:33:29 LOAD_IN_PROGRESS
+22:33:59 LOAD_IN_PROGRESS
+22:34:30 LOAD_IN_PROGRESS
+22:35:00 LOAD_IN_PROGRESS
+22:35:31 LOAD_IN_PROGRESS
+22:36:01 LOAD_IN_PROGRESS
+22:36:31 LOAD_IN_PROGRESS
+22:37:01 LOAD_IN_PROGRESS
+22:37:31 LOAD_IN_PROGRESS
+22:38:02 LOAD_IN_PROGRESS
+22:38:33 LOAD_IN_PROGRESS
+22:39:03 LOAD_IN_PROGRESS
+22:40:22 LOAD_IN_PROGRESS
+22:40:53 LOAD_IN_PROGRESS
+22:41:23 LOAD_IN_PROGRESS
+22:41:53 LOAD_IN_PROGRESS
+22:42:23 LOAD_IN_PROGRESS
+22:42:53 LOAD_IN_PROGRESS
+22:43:24 LOAD_IN_PROGRESS
+22:43:54 LOAD_IN_PROGRESS
+22:44:24 LOAD_IN_PROGRESS
+22:44:54 LOAD_IN_PROGRESS
+22:45:24 LOAD_IN_PROGRESS
+22:45:54 LOAD_IN_PROGRESS
+22:46:24 LOAD_IN_PROGRESS
+22:46:55 LOAD_IN_PROGRESS
+22:47:25 LOAD_IN_PROGRESS
+22:47:55 LOAD_COMPLETED
+final: {"status":"200OK","payload":{"feedCount":[{"LOAD_COMPLETED":9}],"overallStatus":{"fullUri":"s3://scholarchain-dev-rag-ACCOUNT_ID-us-east-2/neptune-export/run_id=2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e/csv/","runNumber":1,"retryNumber":0,"status":"LOAD_COMPLETED","totalTimeSpent":1412,"startTime":1795991034,"totalRecords":6941610,"totalDuplicates":94368,"parsingErrors":0,"datatypeMismatchErrors":0,"insertErrors":0},"errors":{"startIndex":0,"endIndex":0,"loadId":"338bcd30-ffe6-4551-b746-dbb44106e2ae","errorLogs":[]}}}

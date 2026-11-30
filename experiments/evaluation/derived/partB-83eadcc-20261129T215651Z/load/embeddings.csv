@@ -1,0 +1,10 @@
+run,measure,value,source
+first 16:04,limit,10000,later-operator-facts (operator-reported; no raw log)
+first 16:04,vectorsWritten,0,later-operator-facts (operator-reported; no raw log)
+first 16:04,providerRejected,10000,later-operator-facts (operator-reported; no raw log)
+first 16:04,renderRejects,30,later-operator-facts (operator-reported; no raw log)
+first 16:04,voyageTokens,0,later-operator-facts (operator-reported; no raw log)
+rerun 1,outcome,VOYAGE_API_KEY not set,later-operator-facts (operator-reported; no raw log)
+rerun 2 (--limit 200),outcome,STORAGE_REFUSED on the immutable ingestion manifest,later-operator-facts (operator-reported; no raw log)
+all runs,vectors at last report,0,later-operator-facts (operator-reported; no raw log)
+all runs,final vector count,TODO(human),later-operator-facts (operator-reported; no raw log)

@@ -1,0 +1,10 @@
+Plan: 12 to add, 6 to change, 3 to destroy.
+PLAN_SUMMARY env=dev git_sha=83eadcc offline=false dirty=false
+PLAN_FILE=/tmp/scholarchain-plans/dev-83eadcc.tfplan
+PLAN_SHA256=dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6
+PLAN_COUNTS add=12 change=6 destroy=3 (replacements counted in both add and destroy: 3)
+IAM_AND_POLICY_CHANGES (4)
+STATEFUL_CHANGES (3)
+STATEFUL_REPLACEMENTS_OR_DESTROYS (0)
+INFO: PLAN_SUMMARY_JSON=/home/olmos/scholarchain/build/plan-summary.json
+INFO: Then approve the application rollout by exporting APPROVED_PLAN_SHA256=dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6 for scripts/deploy.sh.
