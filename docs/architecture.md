@@ -1,8 +1,10 @@
 # ScholarChain architecture
 
 Written from the repository at commit `5862b7b` and updated on 2026-11-29 for
-commit `83eadcc` and the archived evidence. The updates replayed nothing in the
-cloud. Related documents:
+commit `83eadcc` and the archived evidence, and on 2026-11-30 after cleanup. The
+updates replayed nothing in the cloud. **The cloud environment was destroyed on
+2026-11-30** ([runbook 11](runbook.md#11-cleanup-human-only)); section 3
+describes the system as it was built. Related documents:
 [data lineage](data-lineage.md), [API reference](api-reference.md),
 [threat model](threat-model.md), [service limits](service-limits.md),
 [evaluation](evaluation.md), [ownership map](agents.md) (owned by
@@ -118,11 +120,11 @@ flowchart TD
 | DynamoDB load | Sample run: 843 items. Real-data run: **partial** | [evaluation.md 10.5](evaluation.md#105-loads-and-embeddings) |
 | S3 copy of Spark output | First attempt failed; a later copy matched the local manifest for 21 of 21 tables | [load-live.log](agent-runs/phase-14b/load-live.log), [evaluation.md 2.1](evaluation.md#21-input-and-copy-integrity) |
 | Neptune | Real-data bulk load completed (fallback task, manual network fix); a node read through the API | [evaluation.md 10.5](evaluation.md#105-loads-and-embeddings), [INC-20261129](incidents/INC-20261129-cloud-window.md) |
-| S3 Vectors | 0 vectors at the last report. TODO(human): vector count | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
+| S3 Vectors | 0 vectors: none was ever written; the indexes were deleted at cleanup | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
 | Bedrock | **Blocked** account-wide (`NOT_AUTHORIZED`) | [bedrock-evidence.txt](agent-runs/phase-15/bedrock-evidence.txt) |
 | Anthropic and Voyage (instructor-approved) | One live test each passed. No live query workflow recorded | [phase-16b gate](agent-runs/phase-16b/human-gate.md) |
-| query-api, graph-evidence-api | Revision 10 (older `3c3e1a1` image). The `83eadcc` revision 12 could not start (operator-reported) | [evaluation.md 10.6](evaluation.md#106-deployment-plan-and-emr) |
-| Evidence-backed query answer | **Never observed.** 2026-11-29: ranking queries abstained; synthesis 502 on revision 10 (blocked Bedrock, human-stated); smoke test failed | [evaluation.md 10.4](evaluation.md#104-retrieval-and-answer-quality) |
+| query-api, graph-evidence-api | Last served as revisions 14 and 13 from derived `83eadcc-permfix` images (operator-reported). Earlier: the `83eadcc` revision 12 could not start and revision 10 served. Destroyed on 2026-11-30 | [evaluation.md 10.10](evaluation.md#1010-after-1845-cst-revisions-13-and-14-costs-and-cleanup) |
+| Evidence-backed query answer | **Never observed.** Revision 14: ranking abstained; direct coauthors 422 `MODEL_OUTPUT_INVALID` at synthesis; smoke test failed | [saved responses](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/) |
 | embedding-worker | Scaled 0 to 2 to 0 once; processed no item successfully | [experiment C report](agent-runs/phase-15/experiment-C-report.md) |
 | Embedding queue producer | **Not implemented**: nothing in the application enqueues work items | [infra README, mismatch 1](../infra/terraform/README.md) |
 | Researcher name directory, edge support, analytics readers | Wired to the DynamoDB graph read model | `modules/services/src/main/scala/scholarchain/services/entrypoint/QueryApiMain.scala` |

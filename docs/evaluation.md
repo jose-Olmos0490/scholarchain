@@ -5,7 +5,9 @@ approved ([phase-16 gate](agent-runs/phase-16/human-gate.md)). Part B
 (2026-11-29) is [section 10](#10-part-b-real-data-run-and-cloud-window-2026-11-29).
 A [code review](agent-runs/phase-17/review-report.md) of an earlier draft of
 section 10 returned `REQUEST_CHANGES`; its major findings were repaired and no
-re-review is recorded.
+re-review is recorded. Section
+[10.10](#1010-after-1845-cst-revisions-13-and-14-costs-and-cleanup) was added on
+2026-11-30 and is not reviewed.
 Retrieval quality and answer quality were **not run**.
 
 ## 0. Scope, evidence and reading rules
@@ -1036,9 +1038,10 @@ citable
 ([evaluation-groups.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/status/evaluation-groups.csv),
 [experiments.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/status/experiments.csv),
 [load/neptune-bulk-load.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/neptune-bulk-load.csv)).
-They predate the operator demo evidence, to be copied into
-`docs/agent-runs/phase-16-partB/`: where the summary says no raw smoke output is
-in the evidence, section 10.4 now cites that log.
+They predate the operator demo evidence now in
+[phase-16-partB/demo-evidence/](agent-runs/phase-16-partB/demo-evidence/): where
+the summary says no raw smoke output is in the evidence, sections 10.4 and 10.10
+cite those logs. They also predate everything in 10.10.
 
 Part B has one run per stage, no repeats, no confidence intervals and **no
 plots**. Hadoop code version `5977cd7` understates the source: a parser fix
@@ -1062,7 +1065,7 @@ compiled before that run was committed later in `8f98ceb`
 | 5 Performance and elasticity | scaling, drain time, errors | Run once (Part A), **FAILED** | experiment C, section 3 |
 | 5 Performance and elasticity | query throughput, p50, p95, p99, error rate | **NOT RUN** | experiment D not run; reason to be confirmed |
 | 5 Performance and elasticity | recovery time | **NOT RUN** | experiment F not run |
-| 5 Performance and elasticity | billed cost | **NOT MEASURED** | TODO(human): costs |
+| 5 Performance and elasticity | billed cost | **Account total only** | operator-reported, 10.10; no per-service or per-run breakdown was captured |
 | 6 Agentic factory | counts for phases 00 to 17 | Run, not human-confirmed | 10.7 |
 | 6 Agentic factory | first-pass acceptance, human rewrites | **Partial** | phases 00 to 15 only |
 | 7 Reproducibility | clean-checkout build | Run in Part A | at `1b0e893` only |
@@ -1181,19 +1184,22 @@ measure.
 - No evidence-backed answer from the deployed system is recorded.
 - Why no labels were produced and no live evaluation was run: reason to be
   confirmed.
-- Manual calls on 2026-11-29 (operator-reported; **not an evaluation**):
+- Manual calls on 2026-11-29 on revision 10 (operator-reported; **not an
+  evaluation**; later revision 14 calls are in 10.10):
   `RESEARCHER_RANKING` by distinct coauthor count returned 200 abstained
   (2016-2020: window not stored; 2000-2025: `NO_DETERMINISTIC_EVIDENCE`, cause
   under investigation); `GET /v1/explain` returned 200; `DIRECT_COAUTHORS`
   returned 502 at `stage=synthesis`.
-- Smoke test: **failed** (operator demo evidence, `smoke-test.log`, to be copied
-  into `docs/agent-runs/phase-16-partB/`). PASS: `healthz`, `readyz`, `no-token`
+- Smoke test on revision 10: **failed**
+  ([log](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/smoke-test.log)). PASS: `healthz`, `readyz`, `no-token`
   (401), `bad-operation` (422). FAIL: `query` (502), `query-id`, `evidence`,
   `replay` (502), `idempotent-replay`. `SMOKE RESULT: FAIL (5 check(s) failed)`.
 - The saved query and explain responses carry the sample run
   `run:f6023de3...`, not the loaded run `run:2bc12c50...838e` that the saved
-  graph node carries (same demo evidence). The effect on the abstention was not
-  verified.
+  graph node carries
+  ([saved files](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/)). On
+  revision 14 the saved ranking response carries the loaded run and still
+  abstains (10.10).
 
 ### 10.5 Loads and embeddings
 
@@ -1208,7 +1214,7 @@ and the logs in [phase-16-partB/raw/](agent-runs/phase-16-partB/raw/).
 | Neptune bulk load | **`LOAD_COMPLETED`**, 16:24-16:48 CST: totalRecords 6,941,610, totalDuplicates 94,368, parsingErrors 0, insertErrors 0, 1412 s, db.serverless max 4 NCU (operator-reported). Reached through a fallback `curl` SigV4 one-off ECS task with `failOnError=FALSE` (LoadMain did not start from the image) and after a manual security-group egress fix. "Records" are loader records, not node or edge counts. Loaded node and relationship counts were not reconciled |
 | DynamoDB | **Partial.** Stopped on purpose; see below |
 | S3 Vectors, first run | `IngestMain --limit 10000`: **0 vectors written**, all 10,000 rejected, Voyage HTTP 429 after 3 attempts (free-tier rate limit), 0 Voyage tokens, 30 render rejects (operator-reported) |
-| S3 Vectors, reruns 16:31-16:46 | Wrote nothing: first `VOYAGE_API_KEY` not set; then `--limit 200` ended `STORAGE_REFUSED` because the per-run ingestion manifest, written by the 16:04 run, is immutable. **0 vectors at the last report** (operator-reported). TODO(human): vector count |
+| S3 Vectors, reruns 16:31-16:46 | Wrote nothing: first `VOYAGE_API_KEY` not set; then `--limit 200` ended `STORAGE_REFUSED` because the per-run ingestion manifest, written by the 16:04 run, is immutable. **Final count 0: no vectors were ever written** (operator-reported); the indexes were deleted at cleanup |
 
 Embedding values:
 [load/embeddings.csv](../experiments/evaluation/derived/partB-83eadcc-20261129T215651Z/load/embeddings.csv)
@@ -1250,10 +1256,10 @@ plus the operator notes where marked.
 | Plan SHA-256 | `dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6`; equals the checksum in the deploy record |
 | `deploy.sh` | SHA-tagged images pushed; task revision 12 recorded at 2026-11-29T08:56:06Z |
 | After the deploy | Services failed `/readyz` on the Neptune check and the ECS circuit breaker returned them to revision 10 (operator-reported) |
-| About 16:15-16:17 CST | `query-api` and `graph-evidence-api` were moved to revision 12; **it could not start** (`/app/lib` not readable by the service user); ECS stopped the pending task and kept revision 10 (operator-reported). **`83eadcc` never served** |
+| About 16:15-16:17 CST | `query-api` and `graph-evidence-api` were moved to revision 12; **it could not start** (`/app/lib` not readable by the service user); ECS stopped the pending task and kept revision 10 (operator-reported). **The `83eadcc` images as built never served** (derived images did later, 10.10) |
 | 16:39-16:50 CST | `/readyz` all checks ok. The note gives served run `run:2bc12c50...838e`; the saved query responses carry `run:f6023de3...` (10.4). The note labels this revision 12; the 16:54 note shows revision 12 never started, so it is attributed here to revision 10 |
 | 16:52 CST | Services on revision 10 (`3c3e1a1` image); smoke test **failed** (10.4) |
-| 502 cause | Human-stated: `query-api:10` lacks `SCHOLARCHAIN_LLM_PROVIDER` and `SCHOLARCHAIN_EMBEDDING_PROVIDER`, so it uses the blocked Bedrock ([runbook 9.6](runbook.md#96-query-returns-502-at-synthesis-on-revision-10), with what was verified) |
+| 502 cause | Human-stated: `query-api:10` lacks `SCHOLARCHAIN_LLM_PROVIDER` and `SCHOLARCHAIN_EMBEDDING_PROVIDER`, so it used the blocked Bedrock ([runbook 9.6](runbook.md#96-query-returns-502-at-synthesis-on-revision-10), with what was verified) |
 | Neighbors route | Unusable on revision 10 ([runbook 9.7](runbook.md#97-neighbors-route-unusable-on-revision-10)) |
 | EMR | Cluster `j-009638610IM4DPX6TO6E` ended `TERMINATED_WITH_ERRORS` after about 5 s: the EMR service role lacks `ec2:CreateVpcEndpoint`. Not retried. **Negative result** |
 
@@ -1324,13 +1330,44 @@ its checksum at regeneration time is written to
 8. The first embedding run wrote nothing (rate limit).
 9. The AWS account spend limit paused resources during the window
    (operator-reported).
-10. The `83eadcc` image never served (packaging defect); observations of the
-    deployed system are of the older revision 10 build. Ranking queries abstained
-    (cause under investigation), later queries returned 502, and the smoke test
-    failed. The Neptune load needed a manual network change outside Terraform.
+10. The `83eadcc` images as built could not start (packaging defect); they served
+    only as hand-made derived images late in the window (10.10). On both
+    revision 10 and revision 14 ranking queries abstained and the smoke test
+    failed; direct coauthors returned 502 (revision 10) and 422 (revision 14).
+    The Neptune load needed a manual network change outside Terraform.
 11. Retrieval quality, answer quality and experiments A, B, C2, D, E, F were not
     run.
 12. Several facts here are operator-reported with no raw file.
 13. Local pipeline outputs are not in the repository; only their checksums are
     ([local-pipeline-facts.json](../experiments/evaluation/raw/partB-83eadcc-20261129T215651Z/local-pipeline-facts.json)).
+14. Spend was 7.14 USD over 25 USD (10.10).
+
+### 10.10 After 18:45 CST: revisions 13 and 14, costs and cleanup
+
+Added 2026-11-30. These facts are **not** in the frozen Part B raw or derived
+data and are not covered by its regeneration. Saved responses:
+[demo-evidence/rev13-14-2026-11-29/](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/)
+(the files state no revision number or time; revision labels are
+operator-reported). Here "operator-reported" means stated by the human in the
+final Phase 17 work order, which is not a repository file.
+
+| Item | Result | Basis |
+|---|---|---|
+| Cause of the revision 12 start failure | `/app/lib` `drwx------`, owned by root, in the `83eadcc` images; unreadable by uid 10001 | operator-reported |
+| Workaround | derived images `83eadcc-permfix` (`chmod -R a+rX /app`), no code rebuild, registered by hand as revision 13 (Terraform drift). Not fixed in [Dockerfile.service](../docker/Dockerfile.service) | operator-reported; Dockerfile read 2026-11-30 |
+| Timeouts | default `stageTimeoutMillis` 8000 gave 504; `query-api` revision 14, hand-registered, set 40000 and a synchronous deadline of 50000 ms | operator-reported |
+| `/readyz` | 10 of 10 checks `ok` | `readyz.json` |
+| Served run | `run:2bc12c50...838e` | operator-reported; carried by the ranking response |
+| `RESEARCHER_RANKING` 2000-2025 | 200, abstained, `NO_DETERMINISTIC_EVIDENCE`. Cause **open** | `query-ranking-2000-2025.response.json` |
+| `DIRECT_COAUTHORS` 2000-2025 | 422 `MODEL_OUTPUT_INVALID` at `synthesis`. Model `claude-haiku-5-5`; reason not logged. **Open** | `query-coauthors.response.json`; model operator-reported |
+| Neighbors route | Cask signature defect, **open** | operator-reported |
+| Smoke test | **FAIL**, 5 checks (`query` 422, `query-id`, `evidence`, `replay` 422, `idempotent-replay`); `healthz`, `readyz`, 401 and 422 pass | `smoke-test.log` |
+| Evidence-backed answer | **none observed** | |
+| Billed cost, 2026-11-30 14:12 CST | month-to-date 32.14 USD, month-end forecast 34.53 USD, due 0.00 USD (credits); 7.14 USD over 25 USD; no per-service breakdown captured. The instructor allows 25 USD plus "a few dollars if documented"; whether this is within it is the instructor's decision | operator-reported, billing page |
+| Spend-limit pause (2026-11-29) | happened with the limit at 44 USD and the forecast at 70.53 USD; whether forecast or actual spend triggered it is **not verified** | operator-reported |
+| Deadline | extended by the instructor to the morning of 2026-11-30 | operator-reported |
+| After cleanup, 2026-11-30 | leftover CloudWatch log groups (Neptune audit, container insights) deleted; Anthropic and Voyage API keys revoked | operator-reported |
+| Cleanup | **Complete**: 213 of 213 targets gone, 212 by `cleanup.sh`; the logs bucket (lifecycle, public access block and policy confirmed gone by a live check about 14:45 CST) was downloaded locally, emptied and deleted by hand. No ScholarChain S3 bucket remains | operator-reported; [runbook 11](runbook.md#11-cleanup-human-only) |
+
+These are single manual observations, **not** an answer-quality evaluation.
 14. Billed cost is not measured.

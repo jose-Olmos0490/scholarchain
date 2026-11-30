@@ -7,6 +7,8 @@ run. Deployment Region: **us-east-2** (moved from us-east-1 because an
 organization policy denied resource creation elsewhere;
 [phase-14 gate](agent-runs/phase-14/human-gate.md),
 [denied-actions.txt](agent-runs/phase-14/logs/denied-actions.txt)).
+The environment was destroyed on 2026-11-30; "configured" values below are those
+of the repository's configuration.
 
 ## 1. Limits
 
@@ -137,7 +139,7 @@ Observed 2026-11-29:
 | Restriction | Evidence |
 |---|---|
 | EMR service role lacks `ec2:CreateVpcEndpoint`; cluster `TERMINATED_WITH_ERRORS` | [status](agent-runs/phase-16-partB/raw/emr-failure-j-009638610IM4DPX6TO6E.json) |
-| Account spend limit paused resources; `rds:StartDBCluster` denied by the pause SCP; limit then raised to 50 USD | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json); the start denial also in [human-notes.md](agent-runs/phase-16-partB/human-notes.md) |
+| Account spend limit paused resources, with the limit at 44 USD and the forecast at 70.53 USD (whether forecast or actual spend triggered it is not verified); `rds:StartDBCluster` denied by the pause SCP; limit raised to 50 USD about 16:00 CST and set back to 44 USD after cleanup on 2026-11-30 | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) (raise to 50 USD only); the start denial also in [human-notes.md](agent-runs/phase-16-partB/human-notes.md) |
 | Voyage HTTP 429; operator attributes it to a free-tier limit of 3 requests and 10,000 tokens per minute | operator-reported, [later-operator-facts](../experiments/evaluation/later-operator-facts/partB-83eadcc-20261129T215651Z.json) |
 | Neptune could not reach S3: its security group had no egress rule (a project configuration defect, not a service limit) | operator-reported, [INC-20261129](incidents/INC-20261129-cloud-window.md) |
 | DynamoDB load about 2,000 items per minute from one laptop client (a client rate, not a service limit) | operator-reported, [human-notes.md](agent-runs/phase-16-partB/human-notes.md) |
@@ -146,5 +148,7 @@ Observed 2026-11-29:
 
 IAM quotas, ECS service quotas and Fargate vCPU quota, CloudWatch Logs limits,
 Secrets Manager and KMS deletion windows (the infra README states 7 and 30
-days), S3 request-rate limits, and service pricing. Cost figures elsewhere in
-the repository are unverified estimates.
+days), S3 request-rate limits, and service pricing. Per-service cost estimates
+elsewhere in the repository are unverified; the only billed figures are the
+account totals in
+[final report section 20](../reports/final-report.md#20-cost-analysis).

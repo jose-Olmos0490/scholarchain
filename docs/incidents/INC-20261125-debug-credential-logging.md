@@ -6,8 +6,8 @@ CloudWatch Logs.
 | Field | Value |
 |---|---|
 | Incident ID | INC-20261125-debug-credential-logging |
-| Status | **CONTAINED** (not RESOLVED). Open items are listed under "Containment" |
-| Environment | dev, us-east-2, account `<account-id>` |
+| Status | **CONTAINED** (not RESOLVED), as of 2026-11-30. No live exposure: the environment is destroyed. Unmet closure items are listed under "Update 2026-11-30" |
+| Environment | dev, us-east-2, account `<account-id>` (destroyed 2026-11-30) |
 | Start (UTC) | 2026-11-24T13:58:52Z (first SigV4 authorization header found) |
 | End (UTC) | Not ended; the incident is not resolved. Last matches in the old API task streams: query-api 2026-11-25T20:05:06Z, graph-evidence-api 2026-11-25T20:05:34Z (human-run counts, see "Containment"). At diagnosis, 530 new query-api authorization header lines matched after 2026-11-25T18:45:00Z (checked about 18:54Z) |
 | Deployed at diagnosis | commit 6ce56c9, task revision 8 on all three services; query-api 1/1, graph-evidence-api 1/1, embedding-worker 0/0 |
@@ -59,7 +59,8 @@ All matches after rollout came from the old task streams.
 
 ### Open items
 
-The status stays CONTAINED because these remain open.
+The status stays CONTAINED because these remain open. The table records the
+state at the first containment update; see "Update 2026-11-30" below.
 
 | Open item | Detail |
 |---|---|
@@ -67,6 +68,50 @@ The status stays CONTAINED because these remain open.
 | Existing logged material | Still in the log groups |
 | Neptune audit log | Still open. See "Second source: Neptune audit log" |
 | TLS | Still open. The diagnosis found only an HTTP:80 listener on the ALB |
+
+### Update 2026-11-30 (environment destroyed)
+
+The status **stays CONTAINED**. Teardown details are in
+`INC-20261129-cloud-window.md`, "Cleanup".
+
+**Operator-reported (no agent verified these):**
+
+- Cleanup is complete: 213 of 213 destroy targets are gone (212 by
+  `cleanup.sh`, the logs bucket by hand after export). The targets included the
+  query-api, graph-evidence-api and embedding-worker log groups.
+- The leftover CloudWatch log groups (Neptune audit and container insights)
+  were deleted by the human.
+- Both API services are destroyed and the `api-keys` secret is scheduled for
+  deletion, so no issued API token can authenticate anywhere.
+- Scheduled secrets purge automatically after the recovery window (its length
+  is not recorded).
+- The Anthropic and Voyage API keys were revoked by the human on 2026-11-30.
+  Those provider keys are not the ScholarChain API token and are not among the
+  material this incident found in logs, so this closes no item here.
+- Local log exports stay off-repository and private, and will be deleted after
+  grading.
+
+**From the repository:** the after-inventory in
+`docs/agent-runs/phase-17/cleanup/` shows no load balancer, ECS cluster or
+Neptune cluster, and shows the `api-keys` secret scheduled for deletion.
+
+**Closure assessment.** This report's only stated closure condition is that the
+four open items above no longer remain open.
+
+| Open item | State on 2026-11-30 | Met? | What remains |
+|---|---|---|---|
+| API token rotation | No rotation was performed. The exposure it addressed is removed: no issued token can authenticate anywhere | **Closed by decommissioning, not by rotation** | Do not reuse the old tokens in any future deployment |
+| Existing logged material | The log groups are deleted. Local log exports are retained until after grading | **Not met** | Human: delete the local exports. Whether they hold the credential headers or the secret response has not been examined |
+| Neptune audit log | The group is deleted and no cluster remains to write to it. `modules/neptune/main.tf` still enables the audit log (lines 19-22) and exports it (line 107) | **Live capture stopped; not fixed** | infra-engineer: disable the export, or manage the group with short retention and the KMS key, before any redeployment. **Security change** |
+| TLS | No load balancer remains. Terraform has an HTTPS listener when a certificate is set (`modules/compute/main.tf:187-205`) and a plaintext listener behind `allow_plaintext_http` (lines 225-227). The destroyed environment had the plaintext listener | **Live exposure ended; not fixed** | infra-engineer: require a certificate for any redeployment, and make the smoke test refuse to send the token over HTTP. **Security change** |
+
+So the status is **not RESOLVED**: the logged material still has retained local
+copies, and the Neptune audit and TLS items are ended only because the
+environment no longer exists. Accepting either of those two as closed by
+decommissioning is a human decision that is not recorded.
+
+Also not recorded as done: removing or protecting the local agent transcript
+(proposed action 11) and a fuller misuse check (proposed action 12).
 
 ## Detection source
 
@@ -216,6 +261,7 @@ second part is inference). Transcripts were not opened.
 | 2026-11-25 about 20:05 | Fix `3c3e1a1` deployed (human-run results, see "Containment") |
 | 2026-11-25 20:05:06 | Last match in the old query-api task stream (human-run) |
 | 2026-11-25 20:05:34 | Last match in the old graph-evidence-api task stream (human-run) |
+| 2026-11-30 | Environment destroyed; see "Update 2026-11-30" (operator-reported) |
 
 ## Root cause
 
@@ -330,8 +376,9 @@ As proposed at diagnosis. See "Containment" for what has been recorded since.
   were not reviewed.
 - Not covered: DynamoDB, S3, vector, SQS and Neptune data-plane access. Source
   IPs were not examined. **Absence of misuse is therefore not proven.**
-- Confidentiality is affected: credential material and the secret response are
-  stored in logs.
+- Confidentiality is affected: credential material and the secret response were
+  stored in logs. The log groups are now deleted; local exports are retained
+  (operator-reported).
 - Separate issue seen in experiment C: 300 queue messages were acknowledged
   and deleted although every item was rejected. That is not part of this
   incident but needs an owner (storage-engineer, service-engineer).
@@ -340,7 +387,8 @@ As proposed at diagnosis. See "Containment" for what has been recorded since.
 
 Human architect owns the incident: containment, deletion, revocation,
 rotation and access changes. service-engineer owns the root-cause fix.
-infra-engineer owns the Neptune audit and TLS changes. See the table above.
+infra-engineer owns the Neptune audit and TLS changes. See the table above, and
+"Update 2026-11-30" for what remains.
 
 ## Preventive test or control
 

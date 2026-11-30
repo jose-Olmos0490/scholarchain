@@ -8,7 +8,8 @@ controlled Claude Code agent factory.
 
 ## Status at a glance
 
-State on 2026-11-29. Details: [final report](reports/final-report.md),
+State on 2026-11-30, **after cleanup: the cloud environment no longer exists**.
+Details: [final report](reports/final-report.md),
 [evaluation](docs/evaluation.md#10-part-b-real-data-run-and-cloud-window-2026-11-29).
 
 | Area | State |
@@ -16,14 +17,16 @@ State on 2026-11-29. Details: [final report](reports/final-report.md),
 | Build and tests | Latest recorded total: 2634 passed, 0 failed, **24 ignored** ([phase-16c](docs/agent-runs/phase-16c/agent-report.md)); not rerun for this document |
 | Hadoop, entity resolution, Spark | Real DBLP data, 30,000-work cap, run **locally**: 94,368 researchers, 224,113 coauthor edges, 18,573 components |
 | EMR | **Failed**: cluster terminated at creation (service role lacks `ec2:CreateVpcEndpoint`) |
-| Deploy of `83eadcc` | Images pushed, but the revision 12 image **could not start**; `query-api` and `graph-evidence-api` run revision 10 (older `3c3e1a1` image); the worker's revision is not reported |
+| Deploy of `83eadcc` | The revision 12 images **could not start** (unreadable `/app/lib`). Derived images, built without recompiling and registered by hand, last served: `query-api` revision 14, `graph-evidence-api` revision 13 (operator-reported). Not fixed in source |
 | Neptune | Bulk load `LOAD_COMPLETED`: 6,941,610 records, 94,368 duplicates, 0 parsing and 0 insert errors (operator-reported; fallback task and manual network fix) |
 | DynamoDB | Load **partial** |
-| Vectors | 0 at the last report. TODO(human): vector count |
-| Answers | **No evidence-backed answer has been observed**: ranking queries abstained; later query 502; smoke test **FAIL** |
+| Vectors | **0**: no vectors were ever written (operator-reported); the indexes were deleted at cleanup |
+| Answers | **No evidence-backed answer has been observed**: ranking abstained; direct coauthors 422 at synthesis; smoke test **FAIL** |
 | Retrieval and answer evaluation | **Not run** |
-| Security | Incident contained, **not resolved**; dev ALB is **plain HTTP** |
-| Video, final tag | TODO(human): video link, TODO(human): final tag |
+| Security | Incident contained, **not resolved**; the dev ALB was **plain HTTP** |
+| Cost | 32.14 USD month to date (operator-reported), **7.14 USD over 25 USD**; the instructor allows "a few dollars if documented" and decides whether this is within it |
+| Cleanup | **Complete** on 2026-11-30 (operator-reported): 213 of 213 targets gone, 212 by `cleanup.sh` and the logs bucket by hand after export ([runbook 11](docs/runbook.md#11-cleanup-human-only)) |
+| Video, final tag | [video](https://youtu.be/Blwo8iQ-swo); tag `v1.0-submission` |
 
 ## Problem
 
@@ -210,12 +213,17 @@ The same Hadoop stage is also wrapped by
 ## Reproducing the agentic workflow
 
 1. Clone the repository (see D01 in the [deliverable index](#deliverable-index)
-   on its visibility) and check out the submitted tag.
+   on its visibility) and check out the submitted tag `v1.0-submission`. The
+   submitted commit is the one that tag points to. An older tag,
+   `final-submission`, is from before the redaction (the
+   [redaction record](docs/agent-runs/redaction-20261126/human-gate.md) says it
+   was rewritten with the history on 2026-11-26) and is **not** the submission. The clone and
+   checkout were not replayed.
 
    ```bash
    git clone https://github.com/jose-Olmos0490/scholarchain.git
    cd scholarchain
-   git checkout <submitted-tag>        # TODO(human): final tag
+   git checkout v1.0-submission
    ```
 
 2. Install Claude Code 2.1.332 and the tools in the version record.
@@ -334,7 +342,9 @@ Commands: `/deploy`, `/rollback`, `/incident`, `/run-pipeline`, `/experiment`
 ## Deployment and smoke test
 
 The deployment path is below. It was **not replayed** by the documentation
-agent. Operating detail: [runbook](docs/runbook.md).
+agent. Operating detail: [runbook](docs/runbook.md). The dev environment was
+destroyed on 2026-11-30; using these commands again would need a new
+human-applied environment.
 
 ```bash
 sbt packageJobs dockerLocal            # or scripts/package.sh
@@ -350,24 +360,29 @@ Results:
 
 - 2026-11-29: plan `dev-83eadcc` applied by the human (0 stateful
   replacements); `deploy.sh` pushed SHA-tagged images (revision 12).
-- **`83eadcc` never served.** Revision 12 could not start (`/app/lib` not
-  readable by the service user); the circuit breaker kept revision 10, the older
-  `3c3e1a1` image (operator-reported,
+- **The `83eadcc` images as built never served.** Revision 12 could not start
+  (`/app/lib` was `drwx------` root, unreadable by uid 10001); the circuit
+  breaker kept revision 10, the older `3c3e1a1` image (operator-reported,
   [evaluation 10.6](docs/evaluation.md#106-deployment-plan-and-emr)).
-- Smoke test of 2026-11-29: **FAIL** (operator demo evidence, `smoke-test.log`,
-  to be copied into `docs/agent-runs/phase-16-partB/`). PASS: `healthz`,
-  `readyz`, `no-token` (401), `bad-operation` (422). FAIL: `query` (502),
-  `query-id`, `evidence`, `replay` (502), `idempotent-replay`.
+- After 18:45 CST: derived images `83eadcc-permfix` served as revision 13, and
+  `query-api` revision 14 raised the stage timeouts that had caused 504s. Both
+  were registered by hand
+  ([evaluation 10.10](docs/evaluation.md#1010-after-1845-cst-revisions-13-and-14-costs-and-cleanup)).
+- Smoke test on revision 14: **FAIL**
+  ([log](docs/agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/smoke-test.log)).
+  PASS: `healthz`, `readyz`, `no-token` (401), `bad-operation` (422). FAIL:
+  `query` (422), `query-id`, `evidence`, `replay` (422), `idempotent-replay`.
   `SMOKE RESULT: FAIL (5 check(s) failed)`.
-- Cause of the 502 (human-stated): revision 10 has no model-provider variables
-  and uses Bedrock, which is blocked
-  ([runbook 9.6](docs/runbook.md#96-query-returns-502-at-synthesis-on-revision-10)).
+- Smoke test on revision 10, earlier: also 5 failures, with 502
+  ([log](docs/agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/smoke-test.log);
+  cause as human-stated: that revision used the blocked Bedrock,
+  [runbook 9.6](docs/runbook.md#96-query-returns-502-at-synthesis-on-revision-10)).
 - Earlier smoke result: commit `3c3e1a1`, **7 of 8**, `evidence` check failed
   ([deploy report](docs/agent-runs/phase-15/deploy-report-3c3e1a1.md)).
 
 Do not send a real token over HTTP. No deployed application link is published:
-the dev ALB is plain HTTP, restricted to one address, and its hostname is
-redacted from the records.
+the environment has been destroyed. The dev ALB was plain HTTP, restricted to one
+address, and its hostname is redacted from the records.
 
 ## Experiments
 
@@ -397,7 +412,11 @@ bash experiments/evaluation/regenerate-part-b.sh partB-83eadcc-20261129T215651Z
 - Experiment C scaled 0 to 2 to 0 tasks and **failed** with no vectors written.
 - Neptune bulk load completed (operator-reported); a graph node was read through
   the API from the revision 10 service.
-- EMR failed; the DynamoDB load is partial; the `83eadcc` image never served.
+- Last deployed state (revision 14): `/readyz` 10 of 10 ok; ranking abstained;
+  direct coauthors 422 `MODEL_OUTPUT_INVALID`
+  ([saved responses](docs/agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/)).
+- EMR failed; the DynamoDB load is partial; the `83eadcc` images needed a
+  hand-made permission fix to start.
 - **Retrieval quality and answer quality: not run.**
 
 Evidence: [experiments/raw/](experiments/raw/),
@@ -415,14 +434,26 @@ See [docs/api-reference.md](docs/api-reference.md). Illustrative body:
 ## Final report and video
 
 - Final report: [reports/final-report.md](reports/final-report.md).
-- Demonstration video: TODO(human): video link
+- Demonstration video: <https://youtu.be/Blwo8iQ-swo>. Operator-reported: the
+  cloud segment was recorded live on 2026-11-30 against `query-api` revision 14
+  and `graph-evidence-api` revision 13; the local segment after cleanup. Not
+  watched by the documentation author.
 - Demonstration script: [docs/demo-script.md](docs/demo-script.md).
-- Submitted tag and commit SHA: TODO(human): final tag
+- Submitted tag: `v1.0-submission`; the submitted commit is the one it points to.
+  The human creates the tag; it was not checked here.
 
 ## Cleanup
 
-Human-only, interactive terminal required. **Not replayed; not yet rehearsed**
-according to the records read.
+**Complete on 2026-11-30, by the human** (operator-reported): all 213 targets are
+gone. `cleanup.sh` destroyed 212; it retained the logs bucket
+(`BucketNotEmpty`). About 14:45 CST a live check confirmed that the bucket's
+lifecycle configuration, public access block and policy were gone; its contents
+were downloaded locally (not committed), and it was emptied (all versions) and
+deleted. No ScholarChain S3 buckets remain. Table and records:
+[runbook 11](docs/runbook.md#11-cleanup-human-only).
+
+The script is human-only and needs an interactive terminal. The command forms
+below were **not replayed** by an agent:
 
 ```bash
 scripts/cleanup.sh --env dev --region us-east-2            # dry run, exit 3
@@ -431,21 +462,21 @@ CLEANUP_LOGS_PRESERVED=yes scripts/cleanup.sh --env dev --region us-east-2
 ```
 
 First archive evidence, apply a reviewed change with `protect_stateful=false`,
-and empty buckets deliberately. See
-[infra README, Cleanup](infra/terraform/README.md#cleanup) and
-[runbook 11](docs/runbook.md#11-cleanup-human-only). Planned window: cleanup
-after the demo
-([phase-16 gate](docs/agent-runs/phase-16/human-gate.md)). Resource inventory
-and planned cleanup date: TODO(human): cleanup inventory. Rotate the API token
-at cleanup. Also remove what was made by hand on 2026-11-29: the Neptune egress
-rule, the demo API key `demo-20261129` and the one-off bulk-load task definition
-family ([runbook 11](docs/runbook.md#11-cleanup-human-only)).
+and empty buckets deliberately
+([infra README, Cleanup](infra/terraform/README.md#cleanup)). Also done by the
+human on 2026-11-30 (operator-reported): the leftover CloudWatch log groups
+(Neptune audit, container insights) were deleted and the Anthropic and Voyage API
+keys revoked. The `api-keys` secret is scheduled for deletion and the services
+are destroyed, so no issued API token can authenticate anywhere. Scheduled
+secrets purge automatically after the recovery window. The local log exports,
+including the logs-bucket download, stay off the repository and private and will
+be deleted after grading.
 
 ## Known limitations
 
 - Real data capped at 30,000 DBLP works (29,924 kept) and 224,113 edges; course
-  minimums (100,000 works, 1,000,000 edges) not met. Vector count:
-  TODO(human): vector count
+  minimums (100,000 works, 1,000,000 edges) not met. Vectors: 0, none ever
+  written; the indexes were deleted at cleanup.
 - Enrichment from committed samples only; linkage to DBLP close to zero. The only
   ORCID record is a fictitious demonstration person, so ORCID gives no evidence
   about real researchers; "three additional real datasets are linked" is
@@ -457,18 +488,27 @@ family ([runbook 11](docs/runbook.md#11-cleanup-human-only)).
   on 2026-11-26.
 - EMR failed; no successful EMR run of Hadoop or Spark; no EMR entry point for
   entity resolution.
-- DynamoDB load partial. Vectors: 0 at the last report.
+- DynamoDB load partial. Vectors: 0, none ever written.
 - No evidence-backed answer observed from the deployed system. Ranking queries
-  abstained (cause under investigation); query and replay later returned 502
-  (human-stated cause: revision 10 uses the blocked Bedrock).
-- Revision 10 neighbors route defect: without window parameters it returns 400,
-  and with them a Cask `Unknown arguments` 400, so neighbors cannot be read.
-  Retrieval and answer quality not evaluated.
-- The `83eadcc` image did not start (`/app/lib` not readable by the service
-  user), so the services run the older revision 10 image.
+  abstained (cause open); direct coauthors returned 422 `MODEL_OUTPUT_INVALID`
+  at synthesis (reason not logged, open). Retrieval and answer quality not
+  evaluated.
+- Neighbors route defect (open): without window parameters it returns 400, and
+  with them a Cask `Unknown arguments` 400
+  ([runbook 9.7](docs/runbook.md#97-neighbors-route-unusable-on-revision-10)).
+- The `83eadcc` images could not start (`/app/lib` unreadable). The
+  `83eadcc-permfix` images were a workaround; the Dockerfile permission fix is a
+  follow-up (`build-engineer`), not made. The
+  default stage timeout of 8000 ms caused 504s and is unchanged in source and
+  Terraform.
 - The Neptune load used a fallback task and a manual security-group egress rule
-  made outside Terraform (drift, to be removed at cleanup). Loaded node and
-  relationship counts were not reconciled.
+  made outside Terraform (drift; the Terraform rule is still missing). Loaded
+  node and relationship counts were not reconciled.
+- Budget: the instructor allows 25 USD plus "a few dollars if documented". Month
+  to date is 32.14 USD, 7.14 USD over, documented in
+  [final report section 20](reports/final-report.md#20-cost-analysis); whether
+  that is within the allowance is the instructor's decision. No per-service
+  breakdown was captured.
 - Laptop load and ingest need configuration values and heap sizes that no
   artifact documents ([runbook](docs/runbook.md#6-data-pipeline-and-loads)).
 - Nothing in the application enqueues embedding work items. Dead-lettering of
@@ -482,18 +522,19 @@ family ([runbook 11](docs/runbook.md#11-cleanup-human-only)).
 - Security: [threat model](docs/threat-model.md) (credential logging incident,
   plain HTTP, Neptune audit log, administrator identity, local Terraform state).
 - Experiment C failed; A, B, C2, D, E, F not run.
-- Cleanup not rehearsed. No final repository review or final test run of the
-  submitted commit is recorded.
+- Cleanup had no earlier rehearsal. No final repository review or final test run
+  of the submitted commit is recorded.
 - Deviations and their approvals:
   [final report section 21](reports/final-report.md#21-failures-and-incident-analysis).
-  Instructor-approved on record: Anthropic and Voyage providers, deadline
-  extension to 2026-11-29, small budget overrun.
+  Instructor-approved: Anthropic and Voyage providers; the deadline extension to
+  2026-11-29 and then (operator-reported) to the morning of 2026-11-30; a budget
+  of 25 USD plus "a few dollars if documented".
 
 ## Deliverable index
 
 | ID | Deliverable | Where | State |
 |---|---|---|---|
-| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | **recorded as public** on 2026-11-26 and history rewritten ([record](docs/agent-runs/redaction-20261126/human-gate.md)); the specification requires private unless the instructor authorizes publication, and no authorization is recorded; current visibility and instructor access not checked; TODO(human): final tag |
+| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | **public, and stays public by the student's (Jose Olmos's) own decision**; history rewritten on 2026-11-26 ([record](docs/agent-runs/redaction-20261126/human-gate.md)). The specification requires private unless the instructor authorizes publication, and **no authorization is recorded**. Instructor access not checked. Tag `v1.0-submission` |
 | D02 | Agentic constitution | [CLAUDE.md](CLAUDE.md), [docs/agents.md](docs/agents.md), [.claude/](.claude/), [.mcp.json](.mcp.json), this README | present |
 | D03 | Agent run evidence | [docs/agent-runs/](docs/agent-runs/) | present with gaps (step 7 above) |
 | D04 | Deterministic build | [build.sbt](build.sbt), [project/](project/) | present |
@@ -503,18 +544,32 @@ family ([runbook 11](docs/runbook.md#11-cleanup-human-only)).
 | D08 | Spark | [modules/spark](modules/spark/) | local real-data run; outputs not committed |
 | D09 | Storage | [modules/storage](modules/storage/) | loads partial; OpenSearch (optional) missing |
 | D10 | Runtime analysis | [modules/rag](modules/rag/), [prompts/](prompts/) | tested with fakes |
-| D11 | Microservices | [modules/services](modules/services/) | deployed (revision 10); `83eadcc` image did not start; no evidence-backed answer |
-| D12 | Terraform | [infra/terraform](infra/terraform/) | applied; plan `dev-83eadcc` |
-| D13 | Automation | [scripts/](scripts/) | present; cleanup not rehearsed |
+| D11 | Microservices | [modules/services](modules/services/) | deployed (last: hand-registered revisions 14 and 13), now destroyed; no evidence-backed answer |
+| D12 | Terraform | [infra/terraform](infra/terraform/) | applied, then destroyed; last plan `dev-4c75773` before cleanup |
+| D13 | Automation | [scripts/](scripts/) | present; `cleanup.sh` executed once |
 | D14 | Deployment package | [release manifest](reports/final-report.md#appendix-b-release-manifest), [deploy record](docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json), [incident INC-20261129](docs/incidents/INC-20261129-cloud-window.md) | smoke `FAIL (5 check(s) failed)` ([runbook 8](docs/runbook.md#8-smoke-test)) |
 | D15 | Experiments | [experiments/](experiments/), [load-tests/](load-tests/) | only C, failed |
 | D16 | Evaluation | [docs/evaluation.md](docs/evaluation.md), [experiments/evaluation/](experiments/evaluation/) | retrieval and answer evaluation missing |
 | D17 | Documentation | [architecture](docs/architecture.md), [lineage](docs/data-lineage.md), [threat model](docs/threat-model.md), [limits](docs/service-limits.md), [API](docs/api-reference.md), [evaluation](docs/evaluation.md), [runbook](docs/runbook.md) | present |
 | D18 | Final report | [reports/final-report.md](reports/final-report.md) | present |
-| D19 | Video | [script](docs/demo-script.md) | TODO(human): video link |
-| D20 | Cleanup evidence | [runbook 11](docs/runbook.md#11-cleanup-human-only) | missing: TODO(human): cleanup inventory |
+| D19 | Video | [video](https://youtu.be/Blwo8iQ-swo), [script](docs/demo-script.md) | linked; content not checked |
+| D20 | Cleanup evidence | [runbook 11](docs/runbook.md#11-cleanup-human-only), [after-inventory](docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present (not yet committed when written); some resource types not queried afterwards |
 
 ## Replay record
+
+Replayed 2026-11-30 by `documentation-engineer` in the Phase 17 worktree:
+
+| Command | Observed |
+|---|---|
+| `.claude/hooks/validate-agent-files.sh --all` | `PASS=396 FAIL=0 SKIP=0` |
+| `sha256sum -c SHA256SUMS` (samples) | 7 of 7 OK |
+| `terraform fmt -check -recursive infra/terraform` | exit 0 |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover experiments/tests` | 65 OK |
+| `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover load-tests/tests` | 53 OK |
+| `python3 -B experiments/evaluation/bin/build_part_b.py --run-id partB-83eadcc-20261129T215651Z --out <scratch dir>` | 21 raw and 10 evidence files verified; output identical to `derived/` |
+
+No `sbt`, script, AWS, `terraform init`/`validate`/`plan` or git checkout command
+was replayed on 2026-11-30.
 
 Replayed 2026-11-29 by `documentation-engineer` in the Phase 17 worktree
 (branched from `83eadcc`):

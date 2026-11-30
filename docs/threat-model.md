@@ -5,6 +5,11 @@ section. No secret, token, credential or account ID appears here. Status words:
 **Mitigated** (control implemented and tested or observed), **Partial**,
 **Open**.
 
+Updated 2026-11-30: the dev environment was destroyed that day
+([runbook 11](runbook.md#11-cleanup-human-only)). Statuses describe the design and
+the environment as it ran; [section 6](#6-after-cleanup-2026-11-30) lists what the
+cleanup changed and what remains.
+
 ## 1. Assets and trust boundaries
 
 Assets: API bearer tokens, task-role credentials, the API-key digest secret,
@@ -42,7 +47,9 @@ Status: **CONTAINED, not resolved.**
 - Containment evidence: **human-run counts only**, 136 lines from the two new
   API tasks with 0 matches. The embedding-worker has not been checked under the
   fix.
-- Still open: API token rotation; existing log material (30-day retention);
+- Open before cleanup (what changed since is in
+  [section 6](#6-after-cleanup-2026-11-30)): API token rotation; existing log
+  material (30-day retention);
   the Neptune audit log, which captures signing headers, has no retention limit
   and is not changed by the application fix; task-role session revocation; no
   alarm or automated control would detect a recurrence. A copy of some material
@@ -50,17 +57,19 @@ Status: **CONTAINED, not resolved.**
 
 ### 2.2 Plaintext HTTP on the dev ALB
 
-- The dev ALB has only an HTTP:80 listener
-  (`allow_plaintext_http = true`, no certificate). Bearer tokens cross the
+- The dev ALB, now destroyed, had only an HTTP:80 listener
+  (`allow_plaintext_http = true`, no certificate). Bearer tokens crossed the
   internet unencrypted
   ([phase-14 gate](agent-runs/phase-14/human-gate.md),
   [phase-15 gate](agent-runs/phase-15/human-gate.md)).
-- Compensating control: ingress restricted to the architect's single IP /32;
+- Compensating control: ingress was restricted to the architect's single IP /32;
   Terraform rejects `0.0.0.0/0` and `::/0`. This limits who can connect, not who
   can observe traffic on the path.
 - The token was sent this way by smoke tests. **Treat it as exposed; rotation is
   not recorded.** Status: **Open**. With `certificate_arn` set, Terraform creates
-  a TLS 1.2+ listener and redirects HTTP (not exercised).
+  a TLS 1.2+ listener and redirects HTTP (not exercised). After cleanup no
+  issued API token can authenticate anywhere
+  ([section 6](#6-after-cleanup-2026-11-30)).
 
 ## 3. Specified threats
 
@@ -95,8 +104,10 @@ files in Phases 16b and 16c; the gates record that no secret content was exposed
 From the 2026-11-29 window (operator-reported,
 [INC-20261129](incidents/INC-20261129-cloud-window.md)): a Neptune
 security-group egress rule (tcp/443 to the S3 prefix list) and a demo API key
-(digest only) were added by hand, outside Terraform. Both must be removed at
-cleanup.
+(digest only) were added by hand, outside Terraform. The cleanup removed the
+security group with its rule and scheduled the API-key secret for deletion.
+Derived images and hand-registered task revisions 13 and 14 were further drift
+(operator-reported); the images were deleted and the revisions deregistered.
 
 ## 4. Required controls checklist
 
@@ -122,11 +133,32 @@ cleanup.
 
 | Action | Owner |
 |---|---|
-| Rotate API keys; decide on log deletion and session revocation | Human architect |
-| Neptune audit log retention or disable; TLS on the ALB; smoke test refuses HTTP | `infra-engineer`, human applies |
+| Keep the local log exports off the repository and private; delete them after grading | Human architect |
+| For any new environment: Neptune audit log retention or disable; TLS on the ALB; smoke test refuses HTTP | `infra-engineer`, human applies |
 | Post-deploy log-string gate and alarm | `infra-engineer` |
 | Verify dead-lettering of rejected items live | `experiment-engineer` |
 | Decompressed-size and record-size bounds | `hadoop-engineer` |
 | Enforce or remove `maxConcurrentLlmCalls` | `service-engineer`, `rag-engineer` |
 | Read-only inspection profile; remote encrypted state | Human architect, `infra-engineer` |
 | Guard coverage of wrappers and state reads | `factory-engineer` |
+
+## 6. After cleanup (2026-11-30)
+
+Sources: operator-reported actions and the
+[after-inventory](agent-runs/phase-17/cleanup/inventory-after.txt) (not yet
+committed when this was written). Sections 2 to 4 predate the cleanup; where they
+list log material, the Neptune audit log or provider keys as open, this table is
+newer.
+
+| Item | State |
+|---|---|
+| Public attack surface of the dev environment | Gone: no load balancer or VPC in the after-inventory |
+| Stores (Neptune, DynamoDB, S3, S3 Vectors) | Destroyed. No ScholarChain S3 bucket remains (operator-reported) |
+| Logs bucket | **Closed** (operator-reported, about 14:45 CST): a live check confirmed that its lifecycle configuration, public access block and policy were gone after the destroy; contents downloaded locally, then the bucket emptied (all versions) and deleted |
+| Secrets Manager (3 secrets) | Scheduled for deletion; they purge automatically after the recovery window (operator-reported) |
+| Provider keys at Anthropic and Voyage | **Revoked** by the human, 2026-11-30 (operator-reported) |
+| API tokens, including any sent over HTTP | The `api-keys` secret is scheduled for deletion and the services are destroyed, so no issued API token can authenticate anywhere (operator-reported) |
+| Log material of [INC-20261125](incidents/INC-20261125-debug-credential-logging.md) | The Terraform-managed log groups were targets of the destroy. They were exported locally first, so a local copy may hold the material (not checked). The exports, including the logs-bucket download, stay off the repository and private and will be deleted after grading (operator-reported) |
+| Leftover log groups (Neptune audit, container insights) | Not Terraform resources in the inventory; **deleted** by the human, 2026-11-30 (operator-reported; no listing saved) |
+| Local Terraform state and evidence archive | Remain on the operator machine |
+| Repository | Public, by the student's own decision |

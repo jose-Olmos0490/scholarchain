@@ -6,7 +6,12 @@ Source dataset to answer, with the real paths and schema versions. State words
 sample** (24 DBLP works, 89 researchers, 334 coauthor edge rows over six
 windows). The later real-data run is in
 [section 8](#8-real-data-run-2026-11-29). The course minimums (100,000 works,
-1,000,000 edges) are **not met**. Embedded chunks: TODO(human): vector count
+1,000,000 edges) are **not met**. Embedded chunks stored as vectors: 0; no vector
+was ever written (operator-reported), and the indexes were deleted at cleanup.
+
+Updated 2026-11-30: the cloud stores described here were destroyed that day
+([runbook 11](runbook.md#11-cleanup-human-only)). "Cloud state" columns are what
+was observed while they existed.
 
 ## 1. Lineage chain
 
@@ -200,8 +205,9 @@ and
 | Neptune CSV | same Spark run | | 128,737 nodes, 557,068 relationships, 0 rejects |
 | Neptune | | fallback loader task | `LOAD_COMPLETED`: 6,941,610 records, 94,368 duplicates, 0 parsing and insert errors (operator-reported; records are not node or edge counts; no run-ledger entry) |
 | DynamoDB | | | **partial** load |
-| S3 Vectors | | | TODO(human): vector count |
-| Answer | | revision 10 (older build) | no evidence-backed answer. The saved query and explain responses carry the sample run `run:f6023de3...`, not the Spark run above; the saved graph node carries the Spark run (operator demo evidence, to be copied into `docs/agent-runs/phase-16-partB/`) |
+| S3 Vectors | | | 0 vectors: none was ever written; the indexes were deleted at cleanup |
+| Answer, revision 10 | | older build | no evidence-backed answer. The saved query and explain responses carry the sample run `run:f6023de3...`, not the Spark run above; the saved graph node carries the Spark run ([saved files](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/)) |
+| Answer, revision 14 | | derived `83eadcc-permfix` image (operator-reported) | no evidence-backed answer. The saved ranking response abstains and carries the Spark run above ([saved files](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/)) |
 
 The Spark outputs are not committed; their manifest checksums are in the file
 above.

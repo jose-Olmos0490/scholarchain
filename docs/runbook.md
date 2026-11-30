@@ -1,7 +1,10 @@
 # ScholarChain runbook
 
 Operating notes for the `dev` environment in us-east-2, written 2026-11-29 from
-repository state and archived evidence. Related: [infra README](../infra/terraform/README.md),
+repository state and archived evidence and updated on 2026-11-30.
+**The environment was destroyed on 2026-11-30 ([section 11](#11-cleanup-human-only)).**
+Sections 3 to 10 are operating procedure for a future environment and a record of
+what happened; none of them describes a running system. Related: [infra README](../infra/terraform/README.md),
 [architecture](architecture.md), [threat model](threat-model.md),
 [evaluation](evaluation.md), [service limits](service-limits.md).
 
@@ -30,19 +33,19 @@ into a file, a ticket or a command line.
 Agents may run live scripts only for environments the human listed in
 `SCHOLARCHAIN_APPROVED_ENVS` before starting Claude Code.
 
-## 2. State on 2026-11-29
+## 2. State on 2026-11-30 (after cleanup)
 
 | Item | State |
 |---|---|
-| Commit deployed by `deploy.sh` | `83eadcc`, revision 12 recorded. **The image could not start; it never served** |
-| Serving | Revision 10 (older `3c3e1a1` image). `query-api` and `graph-evidence-api` had been moved to revision 12 about 16:15 CST; ECS stopped the pending task at 16:17 (operator-reported). The `embedding-worker` revision is not reported |
-| Served run | **Conflicting.** The operator note gives `run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e`, and the saved graph node carries it. The saved query and explain responses carry `run:f6023de34a312366583b3eacbc2b2a689234cf1abe79e184fb66875bac297a60`, the Phase 14 sample run (operator demo evidence, to be copied into `docs/agent-runs/phase-16-partB/`). Check `SCHOLARCHAIN_SVC_RUN_ID` |
-| Readiness | `/readyz` all checks ok at 16:39 (`readyz.json`; it holds no run ID) |
-| Behaviour | ranking queries abstain; explain 200; graph node reads 200; later query and replay 502 |
-| Neptune | Stopped by the spend-limit pause, available again 16:10 CST (operator-reported) |
-| Neptune load | `LOAD_COMPLETED` 16:48 CST (section 6.3) |
-| DynamoDB load | Partial, stopped on purpose |
-| Vectors | 0 at the last report. TODO(human): vector count |
+| Environment | **Destroyed**: all 213 targets gone, 212 by `cleanup.sh` and the logs bucket by hand (operator-reported, [section 11](#11-cleanup-human-only)). Nothing is serving |
+| Last serving revisions (operator-reported) | `query-api` revision 14, `graph-evidence-api` revision 13, from derived images `83eadcc-permfix`, registered by hand (Terraform drift). The `embedding-worker` revision is not reported |
+| Earlier on 2026-11-29 | The `83eadcc` revision 12 could not start; revision 10 (older `3c3e1a1` image) served until the derived images were deployed after 18:45 CST (operator-reported) |
+| Served run | `run:2bc12c5074ef4570693dbf38123b85cc92936eea1827b22c43199c9a3207838e` on revision 14 (operator-reported; the saved [ranking response](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/query-ranking-2000-2025.response.json) carries it). The saved revision 10 query responses carried the sample run `run:f6023de3...` |
+| Last readiness | 10 of 10 checks `ok` ([readyz.json](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/readyz.json); it holds no run ID) |
+| Last behaviour | ranking abstains; direct coauthors 422 `MODEL_OUTPUT_INVALID`; smoke test `FAIL` ([section 8](#8-smoke-test)) |
+| Neptune load | `LOAD_COMPLETED` on 2026-11-29 16:48 CST (section 6.3); the cluster no longer exists |
+| DynamoDB load | Partial, stopped on purpose; the tables no longer exist |
+| Vectors | 0: no vectors were ever written (operator-reported); the indexes were deleted at cleanup |
 | EMR | Attempt failed; no usable cluster |
 
 ## 3. Operate
@@ -53,8 +56,9 @@ Agents may run live scripts only for environments the human listed in
 - `/readyz` probes Neptune and, for a selected model provider, the presence of
   its key. A stopped Neptune cluster makes both API services unready.
 - Logs: CloudWatch log groups `/scholarchain/dev/<service>`. Never copy raw log
-  lines; groups still hold material from
-  [INC-20261125](incidents/INC-20261125-debug-credential-logging.md).
+  lines. The groups of the destroyed environment held material from
+  [INC-20261125](incidents/INC-20261125-debug-credential-logging.md); treat the
+  local export of them the same way.
 - Capacity: `query-api` 1 to 3 tasks, `graph-evidence-api` 1 to 2,
   `embedding-worker` 0 to 2 on queue depth.
 - Alarms and a dashboard are defined in
@@ -99,7 +103,7 @@ commit `83eadcc`, revisions 10 to 12.
   operator-reported). It does so silently for `deploy.sh`'s record, so check the
   running revision.
 - Revision 10 is what ran after the failed `83eadcc` rollout. Its neighbors
-  route does not work (section 9.7) and its synthesis stage fails (section 9.6).
+  route did not work (section 9.7) and its synthesis stage failed (section 9.6).
 - **Manual** (not replayed, and no execution of it is recorded):
 
   ```bash
@@ -118,6 +122,9 @@ Cautions:
   Revision 10 (`3c3e1a1`) is such a revision.
 - Revision 8 (`6ce56c9`) and earlier restore the credential-logging defect.
 - Rollback changes no data. A loaded graph, vectors and tables stay as they are.
+- None of the revisions named in this runbook can be used again: the cleanup of
+  2026-11-30 deregistered every task-definition revision and the ECR images were
+  deleted.
 
 ## 6. Data pipeline and loads
 
@@ -267,8 +274,8 @@ IngestMain --input-dir <dir> [--index <name>] [--limit <n>] [--dry-run]
   written it. **A failed run therefore blocks a later ingest of the same run ID**;
   no supported recovery is documented (owners `storage-engineer`,
   `rag-engineer`). Do not delete the manifest without a human data decision.
-- The vector count was still 0 at the last report. Count:
-  TODO(human): vector count
+- Final vector count: 0. No vectors were ever written (operator-reported); the
+  indexes were deleted at cleanup.
 
 ## 8. Smoke test
 
@@ -284,12 +291,30 @@ SCHOLARCHAIN_API_TOKEN=<token> SMOKE_RESEARCHER_ID=<researcher id> \
   ([Phase 15 log](agent-runs/phase-15/smoke-test-transcribed.log)).
 - The researcher ID must exist in the run the services are configured to serve.
 - No recorded run has passed the `evidence` check.
-- The dev ALB is plain HTTP, so the token crosses the network unencrypted.
-  Rotate it afterwards.
+- The dev ALB was plain HTTP, so a token crossed the network unencrypted.
+  In a new environment, rotate any token used that way. No token issued for the
+  destroyed environment can authenticate anywhere
+  ([section 11](#11-cleanup-human-only)).
 
-Latest result, 2026-11-29 about 16:52 CST on revision 10 (operator demo evidence,
-`smoke-test.log`, to be copied into `docs/agent-runs/phase-16-partB/`; the log
-holds the load balancer hostname, which is not reproduced):
+**Latest result**, on `query-api` revision 14 (revision label operator-reported;
+[smoke-test.log](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/smoke-test.log),
+which holds no timestamp):
+
+```text
+PASS healthz                GET /healthz -> 200
+PASS readyz                 GET /readyz -> 200
+FAIL query                  POST /v1/query -> 422 (expected 200)
+FAIL query-id           no queryId in the response
+FAIL evidence            the query returned no evidence ID to fetch
+FAIL replay                 POST /v1/query -> 422 (expected 200)
+FAIL idempotent-replay    queryId '' vs '' or no Idempotent-Replayed header
+PASS no-token               POST /v1/query -> 401
+PASS bad-operation          POST /v1/query -> 422
+SMOKE RESULT: FAIL (5 check(s) failed)
+```
+
+Earlier result, about 16:52 CST on 2026-11-29 on revision 10
+([smoke-test.log](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/smoke-test.log)):
 
 ```text
 PASS healthz                GET /healthz -> 200
@@ -304,7 +329,7 @@ PASS bad-operation          POST /v1/query -> 422
 SMOKE RESULT: FAIL (5 check(s) failed)
 ```
 
-Manual queries made earlier are not a smoke-test run.
+Manual queries are not a smoke-test run.
 
 ## 9. Incidents
 
@@ -324,7 +349,7 @@ logging) and [INC-20261129](incidents/INC-20261129-cloud-window.md) (the
 | Field | Record (operator-reported) |
 |---|---|
 | Symptom | Neptune cluster `scholarchain-dev-graph` found STOPPED at 2026-11-29T21:42Z (15:42 CST); services failed `/readyz` on the Neptune check only |
-| Cause | The account spend limit paused resources; `rds:StartDBCluster` was denied by the pause service control policy |
+| Cause | The account spend limit paused resources; `rds:StartDBCluster` was denied by the pause service control policy. The pause happened with the limit at 44 USD and the forecast at 70.53 USD; whether the forecast or actual spend triggered it is not verified |
 | Action | Instructor emailed; limit raised to 50 USD at about 16:00 CST |
 | Recovery | Neptune resumed; instance available at 16:10 CST |
 | Data integrity | No assessment recorded |
@@ -354,9 +379,11 @@ infrastructure changes for `infra-engineer`, reviewed and applied by a human.
 | New revision rolled back | `/readyz` failing | read which check fails; fix the dependency, then redeploy |
 | `query-api` exits at start | missing serving run ID or snapshot configuration ([phase-14](agent-runs/phase-14/human-gate.md)) | set the serving run, plan, human apply |
 | Query returns 200 without evidence | no loaded graph or vectors for the served run | check loads and `/v1/explain/{queryId}` |
-| Ranking query returns 200 abstained | seen 2026-11-29: window 2016-2020 not stored (2000-2025 loaded); for 2000-2025, `NO_DETERMINISTIC_EVIDENCE`, cause **under investigation** | check the window, `/v1/explain` and the run ID in the response (section 2) |
-| Query returns 502 `DOWNSTREAM_FAILURE`, `stage=synthesis` | revision 10 uses the blocked Bedrock (human-stated, section 9.6) | deploy a startable build with provider settings |
-| Neighbors returns 400 with or without window parameters | revision 10 route defect (section 9.7) | use a newer build |
+| Ranking query returns 200 abstained | seen 2026-11-29: window 2016-2020 not stored (2000-2025 loaded); for 2000-2025, `NO_DETERMINISTIC_EVIDENCE`, cause **open** | check the window, `/v1/explain` and the run ID in the response (section 2) |
+| Query returns 502 `DOWNSTREAM_FAILURE`, `stage=synthesis` | revision 10 used the blocked Bedrock (human-stated, section 9.6) | deploy a startable build with provider settings |
+| Query returns 504 | stage timeout default of 8000 ms too short (section 9.8) | raise both timeouts |
+| Query returns 422 `MODEL_OUTPUT_INVALID`, `stage=synthesis` | **open**; the reason is not logged (section 9.9) | none known |
+| Neighbors returns 400 with or without window parameters | Cask route-signature defect, **open** (section 9.7) | needs a code change |
 | Plan or apply denied outside us-east-2 | organization policy | use us-east-2 |
 | Dead-letter queue grows | rejected items, or a revoked provider key with a backlog | fix the cause first; a redrive is a human data operation (SQS console "Start DLQ redrive"; not rehearsed) |
 | Hadoop refuses to run | incomplete output root | use a new output root; do not delete evidence |
@@ -372,7 +399,8 @@ Operator-reported; full record in
 - Cause: the Neptune security group had no egress rules (Terraform removes the
   default egress), so Neptune could not reach S3 through the gateway endpoint.
 - Action at 16:23 CST: egress tcp/443 to the S3 prefix list **added by hand**.
-  This is drift outside Terraform and a deviation. Remove it at cleanup.
+  This is drift outside Terraform and a deviation. The Neptune security group and
+  its VPC were removed at cleanup.
 - Permanent fix (not made): the rule in the Terraform network module, reviewed
   and applied by a human (`infra-engineer`).
 
@@ -383,19 +411,25 @@ Operator-reported.
 - Symptom: LoadMain in the `query-api:12` image failed with
   `ClassNotFoundException scholarchain.storage.loader.LoadMain`; revision 12
   could not start, and the circuit breaker kept revision 10.
-- Cause as stated by the operator: `/app/lib` in the image is not readable by the
-  service user (uid 10001). The
+- Root cause (operator-reported, established after 18:45 CST on 2026-11-29):
+  `/app/lib` in the `83eadcc` images was `drwx------` and owned by root, so the
+  service user (uid 10001) could not read it. The
   [incident report](incidents/INC-20261129-cloud-window.md) records the same
-  operator-stated cause; no agent inspected an image.
-- Not fixed. Before the next deploy, check the built image as the service user
-  (owner `build-engineer`).
+  operator-reported cause; no agent inspected an image.
+- Workaround (operator-reported): derived images `83eadcc-permfix`
+  (`chmod -R a+rX /app`), without rebuilding the code, registered by hand as
+  revision 13 (Terraform drift).
+- **Not fixed in source; a documented follow-up** (owner `build-engineer`):
+  [Dockerfile.service](../docker/Dockerfile.service) still sets modes only on the
+  two scripts, not on `/app/lib`. Before any new deploy, fix the build and check
+  the built image as the service user.
 
 ### 9.6 Query returns 502 at synthesis on revision 10
 
 **Cause (human-stated):** the `query-api:10` task definition has no
 `SCHOLARCHAIN_LLM_PROVIDER` or `SCHOLARCHAIN_EMBEDDING_PROVIDER`, while revision
-12 sets `anthropic` and `voyage`. Revision 10 therefore uses Bedrock, which is
-blocked for this account, and the synthesis stage fails.
+12 sets `anthropic` and `voyage`. Revision 10 therefore used Bedrock, which is
+blocked for this account, and the synthesis stage failed.
 
 | Checked in the repository | Result |
 |---|---|
@@ -407,87 +441,146 @@ blocked for this account, and the synthesis stage fails.
 revision 10 image, which is an older local build not in the pushed history. No
 task log is in the evidence.
 
-Fix: get an image that starts (section 9.5) running as revision 12 or later with
-the provider settings. Not done.
+Outcome (operator-reported): the derived images of section 9.5 started with the
+provider settings. On revision 14 `/readyz` reports both provider keys `ok`, and
+the 502 was replaced by the failures in sections 9.8 and 9.9.
 
 ### 9.7 Neighbors route unusable on revision 10
 
-- Without parameters: 400 `parameter 'windowStartYear' is required` (operator demo
-  evidence, `graph-neighbors.json`, to be copied into
-  `docs/agent-runs/phase-16-partB/`).
+- Revision 10, without parameters: 400 `parameter 'windowStartYear' is required`
+  ([graph-neighbors.json](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/graph-neighbors.json)).
 - With the parameters: a Cask `Unknown arguments` 400 (operator-reported; no
   saved response).
-- So the route cannot succeed on that build: a route-signature defect.
-- The current code reads the window from the query string
-  ([GraphService.scala](../modules/services/src/main/scala/scholarchain/services/graph/GraphService.scala));
-  it requires the same two parameters. It has **not** been observed deployed.
+- The operator reports the Cask signature defect as still **open** after the
+  `83eadcc-permfix` deploy; no revision 13 or 14 neighbors response is saved.
+- Reading of the current code (inference, not run):
+  [CaskServer.scala](../modules/services/src/main/scala/scholarchain/services/server/CaskServer.scala)
+  declares a catch-all route whose handler takes only the request object, with no
+  argument for query parameters, which would make Cask refuse a query string.
+  [GraphService.scala](../modules/services/src/main/scala/scholarchain/services/graph/GraphService.scala)
+  requires the window parameters, so neither form could succeed. Owner
+  `service-engineer`.
+
+### 9.8 Query returns 504 at the default stage timeout
+
+Operator-reported.
+
+- Symptom: 504 responses with the default `stageTimeoutMillis` of 8000
+  ([scholarchain-services.conf](../modules/services/src/main/resources/scholarchain-services.conf)
+  holds that default).
+- Action: `query-api` revision 14, registered by hand, set
+  `SCHOLARCHAIN_SVC_STAGE_TIMEOUT_MILLIS=40000` and
+  `SCHOLARCHAIN_OPS_SYNCHRONOUS_DEADLINE_MS=50000`.
+- **Not in Terraform**: the dev environment does not set the stage timeout, so a
+  new apply would return to 8000 (owner `infra-engineer`).
+
+### 9.9 Open at cleanup: abstention and synthesis refusal
+
+| Request on revision 14 | Observed | State |
+|---|---|---|
+| `RESEARCHER_RANKING`, 2000-2025 | 200, abstained, `NO_DETERMINISTIC_EVIDENCE` ([response](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/query-ranking-2000-2025.response.json)) | cause **open** |
+| `DIRECT_COAUTHORS`, 2000-2025 | 422 `MODEL_OUTPUT_INVALID`, `stage=synthesis` ([response](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/query-coauthors.response.json)) | **open**; generation model `claude-haiku-5-5` (operator-reported); the reason for the refusal is not logged |
+
+No evidence-backed answer has been observed.
 
 ## 10. Cost watch
 
-- Fixed costs while the environment is up: Neptune Serverless minimum capacity,
+- Fixed costs of a running environment: Neptune Serverless minimum capacity,
   NAT gateway, ALB, Fargate tasks
   ([unverified estimates](../infra/terraform/README.md#estimated-monthly-cost-us-east-2-order-of-magnitude-unverified-list-prices)).
 - Model-provider charges are outside AWS Budgets and no code caps them.
-- Actual figures: TODO(human): costs
+- Actual figures (operator-reported, account billing page, 2026-11-30 14:12 CST):
+  month-to-date **32.14 USD**, month-end forecast 34.53 USD, amount due 0.00 USD
+  (covered by account credits). The instructor allows 25 USD plus "a few dollars
+  if documented"; month-to-date is **7.14 USD over** 25 USD, documented here, and
+  whether that is within the allowance is the instructor's decision. A
+  per-service breakdown was **not captured**. Causes and details:
+  [final report section 20](../reports/final-report.md#20-cost-analysis).
+- Spend limit (operator-reported): resources were paused with the limit at
+  44 USD and the forecast at 70.53 USD (whether forecast or actual spend
+  triggered it is not verified); raised to 50 USD about 16:00 CST on 2026-11-29;
+  set back to 44 USD after cleanup.
 
 ## 11. Cleanup (human only)
 
-**Not executed and not rehearsed** in any record read. Do not start before the
-grader no longer needs the environment, and archive evidence first.
+**Executed by the human on 2026-11-30** (operator-reported; inventories below).
+No earlier rehearsal is recorded. No agent ran any step.
 
-**Order matters.** The confirmed run executes only the destroy plan that the dry
-run saved, with no re-plan, and `cleanup.sh` never removes deletion protection or
-empties a bucket
-([script header](../scripts/cleanup.sh),
-[infra README](../infra/terraform/README.md#cleanup)). So protection is lifted and
-buckets are emptied **before** the dry run.
+What was done:
 
-1. Make the before-inventory. TODO(human): cleanup inventory
-2. Export logs you must keep. Run `scripts/archive-evidence.sh --env dev`, and
-   keep the evidence somewhere that the cleanup will not remove.
-3. Review and apply, by hand, a Terraform change with `protect_stateful=false`.
-4. Empty the buckets you intend to lose, deliberately.
-5. Dry run, in an interactive terminal:
-   `scripts/cleanup.sh --env dev --region us-east-2`. It writes and saves the
-   destroy plan, lists the targets and any non-empty bucket, prints the plan
-   checksum and exits with status 3. Review that plan.
-6. Confirmed run of that saved plan, from the same commit with a clean tree (the
-   saved plan and evidence paths are keyed by the commit SHA):
+1. Evidence archived as `evidence/4c75773` (local only; `SHA256SUMS` OK; a second
+   copy kept outside the repository). Not committed.
+2. CloudWatch log groups exported locally. Not committed.
+3. Plan `dev-4c75773` applied by hand with `protect_stateful=false` and
+   `enable_emr=false`; 0 stateful replacements.
+4. The raw, graph and rag buckets were emptied deliberately (all versions) and
+   all ECR images deleted.
+5. `cleanup.sh` executed the reviewed plan (SHA-256 `7c6c1be2...777b`):
+   **212 of 213** targets destroyed.
+6. `cleanup.sh` retained the logs bucket (`BucketNotEmpty`).
+7. Remaining task-definition revisions deregistered, including the hand-made
+   revisions 13 and 14 and the `scholarchain-dev-neptune-bulkload` family
+   ([after-inventory](agent-runs/phase-17/cleanup/inventory-after.txt)).
+8. About 14:45 CST, logs bucket: a live check confirmed that its lifecycle
+   configuration, public access block and policy were gone after the destroy; its
+   contents were downloaded locally (not committed); it was emptied (all
+   versions) and deleted.
 
-   ```bash
-   CONFIRM_CLEANUP=<env>-<account-id> APPROVED_DESTROY_SHA256=<sha256> \
-   CLEANUP_LOGS_PRESERVED=yes scripts/cleanup.sh --env dev --region us-east-2
-   ```
+**Cleanup is complete: all 213 targets are gone** (212 by `cleanup.sh`, the logs
+bucket by hand after export). No ScholarChain S3 bucket remains. `query-api`
+revision 15, `graph-evidence-api` revision 14 and `embedding-worker` revision 13
+are the three task definitions that Terraform replaced in the `dev-4c75773` apply
+(the plan listed them as "must be replaced"); all are deregistered.
 
-   With a local-only evidence archive also set
-   `CLEANUP_LOCAL_EVIDENCE_ACK=yes`.
-7. Rotate the API token and revoke provider keys.
-8. Make the after-inventory and explain every retained resource.
+Records: [inventory-before.txt](agent-runs/phase-17/cleanup/inventory-before.txt),
+[targets.txt](agent-runs/phase-17/cleanup/targets.txt),
+[inventory-after.txt](agent-runs/phase-17/cleanup/inventory-after.txt) (not yet
+committed when this was written). The before-list is a list of Terraform resource
+addresses. The after-list is an AWS listing taken 2026-11-30 12:51 CST that covers
+only some resource types. **It is the earlier listing and still shows the logs
+bucket**, which was deleted later; no listing taken after that is saved.
 
-Made by hand on 2026-11-29 and therefore **not covered by Terraform or
-`cleanup.sh`**. Remove them by hand (human):
-
-- the Neptune security-group egress rule (tcp/443 to the S3 prefix list). Remove
-  it before the destroy dry run;
-- the demo API key `demo-20261129` in the API-key secret (only its digest is
-  stored);
-- the one-off task definition family `scholarchain-dev-neptune-bulkload`.
-
-Both runs need `SCHOLARCHAIN_APPROVED_ENVS` to list `dev`.
-
-Full rules: [infra README, Cleanup](../infra/terraform/README.md#cleanup).
-
-| Category | Before | After | Retained, and why |
+| Category | Before (Terraform addresses) | After (12:51 CST listing) | Retained, and why |
 |---|---|---|---|
-| EMR (ephemeral) | | | |
-| ECS services and tasks | | | |
-| ALB, VPC, NAT | | | |
-| Neptune and snapshots | | | |
-| DynamoDB tables | | | |
-| S3 Vectors indexes and bucket | | | |
-| OpenSearch | none: not implemented | none | |
-| ECR images | | | |
-| S3 buckets and evidence | | | |
-| Terraform state (local) | | | |
-| KMS key and secrets (deletion windows) | | | |
-| CloudWatch log groups, including the Neptune audit group | | | |
+| EMR (ephemeral) | no EMR cluster address; EMR IAM roles and security groups listed | not queried; those roles and groups are in the target list | none reported |
+| ECS services and tasks | 1 cluster, 3 services, 3 task definitions | clusters: 0; INACTIVE task definitions: query-api 1-15, graph-evidence-api 1-14, embedding-worker 1-13, neptune-bulkload 1-2 (44) | deregistered revisions are still listed, as INACTIVE |
+| ALB, VPC, NAT | 1 ALB, 1 VPC, 1 NAT gateway, 1 elastic IP | load balancers: none; VPCs: none; NAT gateway and elastic IP not queried (both in the target list) | none reported |
+| Neptune and snapshots | 1 cluster, 1 instance; snapshots are not in the list | clusters: none; snapshots: none | none |
+| DynamoDB tables | 7 | none | none |
+| S3 Vectors indexes and bucket | 5 indexes, 1 vector bucket | **not queried**; all 6 are in the target list | none reported |
+| SQS queues | 2 | not queried; both are in the target list | none reported |
+| OpenSearch | none: not implemented | none | not applicable |
+| ECR images | 3 repositories (images are not listed) | repositories: none; images deleted beforehand (operator-reported) | none |
+| S3 buckets and evidence | 6 buckets | 1 at 12:51: the logs bucket | none: the logs bucket was exported, emptied and deleted about 14:45 CST (operator-reported). Evidence archive is local |
+| Terraform state (local) | the after-file names a `state-before.json`, which is not among the files read | **cannot be derived** from these files | state is local; not read by any agent |
+| KMS key and secrets (deletion windows) | 1 key and alias, 3 secrets | 3 secrets scheduled for deletion (API keys, including the demo key; Voyage; Anthropic). The KMS key was **not queried** (it is in the target list) | purge automatically after the recovery window (operator-reported) |
+| CloudWatch log groups, including the Neptune audit group | 6 groups (5 service, EMR-step and pipeline groups, and the VPC flow log). **No Neptune audit group is in the list** | **not queried**; the 6 are in the target list | none: the leftover groups (Neptune audit, container insights) were deleted by the human later on 2026-11-30 (operator-reported; after this listing, no listing saved) |
+
+Also done by the human on 2026-11-30 (operator-reported):
+
+- the leftover CloudWatch log groups, which Terraform did not manage (Neptune
+  audit, container insights), were deleted;
+- the Anthropic and Voyage API keys were revoked.
+
+Tokens, secrets and local copies (operator-reported):
+
+- the `api-keys` secret is scheduled for deletion and the services are destroyed,
+  so no issued API token can authenticate anywhere;
+- scheduled secrets purge automatically after the recovery window;
+- the local log exports, including the logs-bucket download, stay off the
+  repository and private and **will be deleted after grading** (the one remaining
+  action). They may hold material from
+  [INC-20261125](incidents/INC-20261125-debug-credential-logging.md) (not
+  checked).
+
+Of the three items made by hand on 2026-11-29: the Neptune egress rule went with
+its security group and VPC (inference; no separate check of the rule is
+recorded); the demo API key `demo-20261129` is inside a secret
+scheduled for deletion and cannot authenticate anywhere; the bulk-load task
+definitions are deregistered.
+
+For a future environment, follow the
+[infra README, Cleanup](../infra/terraform/README.md#cleanup): lift protection by
+a reviewed human change, empty buckets deliberately, review the plan saved by the
+`cleanup.sh` dry run, then confirm it from the same commit with a clean tree.
+`SCHOLARCHAIN_APPROVED_ENVS` must list the environment.

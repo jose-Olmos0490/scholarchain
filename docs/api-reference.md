@@ -10,20 +10,30 @@ inside `sbt clean check` on 2026-11-25.
 **All examples are illustrative.** They come from test fixtures
 (`Ada`/`Bea`, `s3://test-graph/...`, `test-model-v1`), not from a deployed run.
 No `curl` command here was replayed, because the live entry points need AWS
-stores and no environment was called. In the deployed dev environment, queries
-returned 200 without evidence IDs
+stores and no environment was called. In an earlier dev deployment (Phase 15),
+queries returned 200 without evidence IDs
 ([smoke log](agent-runs/phase-15/smoke-test-transcribed.log)).
 
 There is no OpenAPI document; the contract is Markdown plus JSON examples.
 
-**Two builds.** This page describes the **current code**. On 2026-11-29 the
-`83eadcc` image could not start, so the current code has **not** been observed
-deployed. The dev services ran an **older build (revision 10)** with a known
-defect: `GET /v1/graph/nodes/{nodeId}/neighbors` returns 400
-`parameter 'windowStartYear' is required` without the window parameters (operator
-demo evidence, `graph-neighbors.json`, to be copied into
-`docs/agent-runs/phase-16-partB/`) and a Cask `Unknown arguments` 400 with them
-(operator-reported). The route is therefore unusable on revision 10.
+**No deployment exists.** The dev environment was destroyed on 2026-11-30
+([runbook 11](runbook.md#11-cleanup-human-only)). This page describes the code.
+
+**What was observed deployed.** An older build (revision 10), and then the
+`83eadcc` build from derived `83eadcc-permfix` images (`query-api` revision 14,
+`graph-evidence-api` revision 13; operator-reported,
+[saved responses](agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/)).
+On the latter, `/readyz` returned 10 of 10 `ok`, a ranking query returned 200 and
+abstained, and a direct-coauthor query returned 422 with reason
+`MODEL_OUTPUT_INVALID` at stage `synthesis`. No answer with evidence was observed.
+
+**Known defect, open.** `GET /v1/graph/nodes/{nodeId}/neighbors` is unusable:
+without the window parameters it returns 400
+`parameter 'windowStartYear' is required`
+([revision 10 response](agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/graph-neighbors.json)),
+and with them Cask returns `Unknown arguments` 400 (operator-reported;
+[runbook 9.7](runbook.md#97-neighbors-route-unusable-on-revision-10)). The route
+description in section 6 is the intended contract, not observed behaviour.
 
 ## 1. Headers
 
@@ -96,8 +106,8 @@ curl -sS -X POST "$BASE_URL/v1/query" \
 ```
 
 Passing the token with `-H` exposes it in the process list; the smoke script
-uses a mode-600 header file instead. Use HTTPS; the dev ALB serves plain HTTP
-only ([threat model](threat-model.md)).
+uses a mode-600 header file instead. Use HTTPS; the dev ALB, while it existed, served plain
+HTTP only ([threat model](threat-model.md)).
 
 200 response, abridged (`provenance` objects removed; full file
 [query-response-200.json](../modules/services/src/main/resources/api-examples/query-response-200.json)):

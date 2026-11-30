@@ -1,0 +1,64 @@
+# Cleanup after-inventory, 2026-11-30 12:51 CST
+== cleanup.sh outputs ==
+inventory-before.txt
+state-before.json
+targets.txt
+== Neptune clusters ==
+== Neptune snapshots ==
+== DynamoDB tables ==
+== ECS clusters ==
+0
+== Load balancers ==
+== ECR repositories ==
+== S3 buckets ==
+2026-11-30 12:40:54 scholarchain-dev-logs-ACCOUNT_ID-us-east-2
+== VPCs ==
+== Secrets (incl. scheduled deletion) ==
+scholarchain/dev/api-keys	2026-11-30T12:44:30.292000-06:00
+scholarchain/dev/voyage-api-key	2026-11-30T12:44:30.529000-06:00
+scholarchain/dev/anthropic-api-key	2026-11-30T12:44:23.260000-06:00
+== Deregister remaining task definitions ==
+scholarchain-dev-query-api	1	INACTIVE
+scholarchain-dev-query-api	2	INACTIVE
+scholarchain-dev-query-api	3	INACTIVE
+scholarchain-dev-query-api	4	INACTIVE
+scholarchain-dev-query-api	5	INACTIVE
+scholarchain-dev-query-api	6	INACTIVE
+scholarchain-dev-query-api	7	INACTIVE
+scholarchain-dev-query-api	8	INACTIVE
+scholarchain-dev-query-api	9	INACTIVE
+scholarchain-dev-query-api	10	INACTIVE
+scholarchain-dev-query-api	11	INACTIVE
+scholarchain-dev-query-api	12	INACTIVE
+scholarchain-dev-query-api	13	INACTIVE
+scholarchain-dev-query-api	14	INACTIVE
+scholarchain-dev-query-api	15	INACTIVE
+scholarchain-dev-graph-evidence-api	1	INACTIVE
+scholarchain-dev-graph-evidence-api	2	INACTIVE
+scholarchain-dev-graph-evidence-api	3	INACTIVE
+scholarchain-dev-graph-evidence-api	4	INACTIVE
+scholarchain-dev-graph-evidence-api	5	INACTIVE
+scholarchain-dev-graph-evidence-api	6	INACTIVE
+scholarchain-dev-graph-evidence-api	7	INACTIVE
+scholarchain-dev-graph-evidence-api	8	INACTIVE
+scholarchain-dev-graph-evidence-api	9	INACTIVE
+scholarchain-dev-graph-evidence-api	10	INACTIVE
+scholarchain-dev-graph-evidence-api	11	INACTIVE
+scholarchain-dev-graph-evidence-api	12	INACTIVE
+scholarchain-dev-graph-evidence-api	13	INACTIVE
+scholarchain-dev-graph-evidence-api	14	INACTIVE
+scholarchain-dev-embedding-worker	1	INACTIVE
+scholarchain-dev-embedding-worker	2	INACTIVE
+scholarchain-dev-embedding-worker	3	INACTIVE
+scholarchain-dev-embedding-worker	4	INACTIVE
+scholarchain-dev-embedding-worker	5	INACTIVE
+scholarchain-dev-embedding-worker	6	INACTIVE
+scholarchain-dev-embedding-worker	7	INACTIVE
+scholarchain-dev-embedding-worker	8	INACTIVE
+scholarchain-dev-embedding-worker	9	INACTIVE
+scholarchain-dev-embedding-worker	10	INACTIVE
+scholarchain-dev-embedding-worker	11	INACTIVE
+scholarchain-dev-embedding-worker	12	INACTIVE
+scholarchain-dev-embedding-worker	13	INACTIVE
+scholarchain-dev-neptune-bulkload	1	INACTIVE
+scholarchain-dev-neptune-bulkload	2	INACTIVE

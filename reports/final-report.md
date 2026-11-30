@@ -5,15 +5,20 @@ CS441 course project. Individual submission: Jose Olmos (identity as in the
 agent from repository state and archived evidence. A read-only
 [code review](../docs/agent-runs/phase-17/review-report.md) of an earlier draft
 returned `REQUEST_CHANGES` with five major findings, which were then repaired. No
-re-review is recorded, and later edits are not reviewed.
+re-review is recorded, and later edits are not reviewed. Updated 2026-11-30 after
+cleanup.
 
 **Bottom line.** A real-data coauthorship graph was built locally from DBLP with
 Hadoop, entity resolution and Spark, and bulk-loaded into Neptune. The cloud
-system was only partly completed: the EMR run failed, the `83eadcc` image never
-started (an older build served), the DynamoDB load is partial, no vectors were
-written, no evidence-backed answer from the deployed system is recorded, the last
-smoke test failed, and retrieval and answer quality were not evaluated. "Operator-reported" means stated by the operator with no raw log
-behind it: in
+system was only partly completed: the EMR run failed, the `83eadcc` images could
+start only after a hand-made permission fix, the DynamoDB load is partial, no
+vectors were recorded as written, no evidence-backed answer from the deployed
+system is recorded, the last smoke test failed, retrieval and answer quality were
+not evaluated, and spend was 7.14 USD over 25 USD. **The cloud environment was
+destroyed on 2026-11-30.** "Operator-reported" means stated by the operator with
+no raw log behind it: in the human's final Phase 17 work order, which is not a
+repository file (events after 18:45 CST on 2026-11-29, costs, cleanup, video, tag
+and visibility), in
 [phase-16-partB/human-notes.md](../docs/agent-runs/phase-16-partB/human-notes.md)
 or, for the later events of the 2026-11-29 window (spend limit, Neptune resume,
 first embedding run, process kill, Neptune load start, service update), in the
@@ -62,7 +67,7 @@ Sources: `modules/core/src/main/scala/scholarchain/core/model/`,
 **What was answered.** The real-data run computed these tables. This report
 gives only graph-level aggregates (section 9). The Spark outputs are not in the
 repository, and **no ranked researcher answer to any of the three questions is
-reported.** The deployed ranking query abstained (section 21).
+reported.** The deployed ranking query abstained on both builds (section 21).
 
 ## 3. Dataset selection and licenses
 
@@ -264,7 +269,10 @@ State of the real-data run
 | Neptune CSV | staged: 128,737 nodes, 557,068 relationships, 0 rejects |
 | Neptune | bulk load `LOAD_COMPLETED` (operator-reported): 6,941,610 records, 94,368 duplicates, 0 parsing and 0 insert errors, 1412 s (section 21) |
 | DynamoDB | **partial**: 950,120 items created in four tables with completion lines (940,536 listed rows); the amount present when stopped was not measured |
-| S3 Vectors | 0 vectors at the last report (first run and reruns); TODO(human): vector count |
+| S3 Vectors | **0**: no vectors were ever written (operator-reported); the indexes were deleted at cleanup |
+
+All of these cloud stores were destroyed on 2026-11-30, and no ScholarChain S3
+bucket remains (operator-reported, section 25).
 
 ## 11. S3 Vectors and optional OpenSearch design
 
@@ -294,8 +302,10 @@ configurable but is blocked for this account. One live Anthropic test and one
 live Voyage test passed
 ([phase-16b gate](../docs/agent-runs/phase-16b/human-gate.md)). Full successful
 runs of the workflow have happened **only with fakes**. In the deployed system
-(older revision 10) ranking queries abstained and a direct-coauthor query failed
-at the synthesis stage; no live answer with evidence is recorded.
+ranking queries abstained and a direct-coauthor query failed at the synthesis
+stage: 502 on revision 10, then 422 `MODEL_OUTPUT_INVALID` on revision 14 (model
+`claude-haiku-5-5`, operator-reported; reason not logged). No live answer with
+evidence is recorded.
 
 ## 13. Microservice architecture and API
 
@@ -305,11 +315,14 @@ explain), `graph-evidence-api` (graph and evidence reads) and `embedding-worker`
 the query service calls the generation model, and the worker scales to zero.
 Contract, errors, idempotency, authentication and health:
 [API reference](../docs/api-reference.md). Limits: single tenant; asynchronous
-jobs run in process; rate limits are per task. The services running at the end of
-the window are an older build (revision 10). On that build the neighbors route is
-unusable: 400 without the window parameters, and a Cask `Unknown arguments` 400
-with them (the second case operator-reported). The current code handles the
-parameters but has not been observed deployed.
+jobs run in process; rate limits are per task. The last services deployed were
+`query-api` revision 14 and `graph-evidence-api` revision 13, from derived
+`83eadcc-permfix` images (operator-reported); they were destroyed on 2026-11-30.
+The neighbors route is unusable: 400 without the window parameters, and a Cask
+`Unknown arguments` 400 with them (the second case operator-reported). The defect
+is **open**; the current Cask adapter appears to accept no query parameters
+([runbook 9.7](../docs/runbook.md#97-neighbors-route-unusable-on-revision-10),
+inference from code).
 
 ## 14. Terraform architecture
 
@@ -322,6 +335,9 @@ a plan can be reviewed and checksummed before a human applies it. State is local
 Last plan, `dev-83eadcc`: 12 add, 6 change, 3 destroy (task definitions only),
 0 stateful replacements, applied by the human
 ([summary](../docs/agent-runs/phase-16-partB/raw/plan-83eadcc-summary.txt)).
+Before cleanup the human applied plan `dev-4c75773` (`protect_stateful=false`,
+`enable_emr=false`; 0 stateful replacements; operator-reported). Task revisions
+13 and 14 were registered by hand and were never in Terraform.
 Last recorded security scan: checkov on modules, 544 passed, 1 failed
 (CKV_AWS_361, Neptune backup retention, accepted), 68 skipped
 ([phase-16c](../docs/agent-runs/phase-16c/agent-report.md)).
@@ -336,7 +352,8 @@ digests. Experiments need an approved manifest. GitHub Actions: not implemented.
 
 Gaps: the loader and ingest need configuration values and heap sizes that no
 artifact documents (section 21); no script runs the Neptune load as an ECS task;
-the packaged image was not proven to start (its `/app/lib` was unreadable);
+the packaged images could not start (`/app/lib` was unreadable) and the build is
+not fixed;
 no final `sbt clean check` from a clean checkout of the submitted commit is
 recorded. Release manifest: appendix B.
 
@@ -347,14 +364,22 @@ text is sanitized and delimited; model output is schema-validated; queries are
 allowlisted and bounded; secrets stay in Secrets Manager; task roles are scoped;
 destructive agent commands are blocked.
 
-Open: credential material remains in old log groups
-([INC-20261125](../docs/incidents/INC-20261125-debug-credential-logging.md),
-contained, not resolved); the dev ALB is plain HTTP; the Neptune audit log
-captures signing headers; operators and experiments used an administrator
-identity; Terraform state is local; query text and evidence are sent to
-third-party model providers. Agent process breaches included searches that
-touched Terraform state files. From 2026-11-29: a Neptune egress rule and a demo
-API key were added by hand and must be removed at cleanup.
+Open or never met:
+[INC-20261125](../docs/incidents/INC-20261125-debug-credential-logging.md) is
+contained, not resolved; the dev ALB was plain HTTP while it existed; the Neptune
+audit log captured signing headers; operators and experiments used an
+administrator identity; Terraform state is local; query text and evidence were
+sent to third-party model providers. Agent process breaches included searches
+that touched Terraform state files.
+
+After cleanup (operator-reported): the Neptune egress rule went with its security
+group. The `api-keys` secret is scheduled for deletion and the services are
+destroyed, so no issued API token can authenticate anywhere. On 2026-11-30 the
+human revoked the Anthropic and Voyage API keys and deleted the leftover
+CloudWatch log groups (Neptune audit, container insights). The local log exports,
+including the logs-bucket download, stay off the repository and private and will
+be deleted after grading; they may hold incident material (not checked)
+([threat model 6](../docs/threat-model.md#6-after-cleanup-2026-11-30)).
 
 ## 17. Elasticity experiments
 
@@ -388,13 +413,14 @@ was not done: reason to be confirmed. Claim verification and abstention are
 covered by automated tests with a fake model, which says nothing about quality
 with a real one.
 
-A few manual calls were made on 2026-11-29 (section 21): ranking queries
-abstained and a direct-coauthor query returned 502. They are not an evaluation.
+A few manual calls were made (section 21): ranking queries abstained, and a
+direct-coauthor query returned 502 on revision 10 and 422 on revision 14. They
+are not an evaluation.
 
-Latest deployed check: the smoke test **failed** on 2026-11-29 (operator demo
-evidence, `smoke-test.log`, to be copied into `docs/agent-runs/phase-16-partB/`).
+Latest deployed check, on revision 14: the smoke test **failed**
+([log](../docs/agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/smoke-test.log)).
 PASS: `healthz`, `readyz`, `no-token` (401), `bad-operation` (422). FAIL:
-`query` (502), `query-id`, `evidence`, `replay` (502), `idempotent-replay`.
+`query` (422), `query-id`, `evidence`, `replay` (422), `idempotent-replay`.
 `SMOKE RESULT: FAIL (5 check(s) failed)`.
 
 ## 19. Agentic factory evaluation
@@ -423,34 +449,55 @@ agents.
 
 ## 20. Cost analysis
 
-Billed figures must come from the billing console. The marked cells are not
-known yet.
+Operator-reported, from the account billing page as of **2026-11-30 14:12 CST**:
+
+| Account figure | Value |
+|---|---|
+| Month to date | **32.14 USD** |
+| Month-end forecast | 34.53 USD |
+| Amount due | 0.00 USD (covered by account credits) |
+
+**Budget.** The instructor allows 25 USD plus "a few dollars if documented".
+Month to date is **7.14 USD over** 25 USD, documented here; whether that is
+within the allowance is the instructor's decision. A per-service breakdown was
+**not captured**, so no line below has a billed figure and none is estimated from the
+total.
 
 | Item | Billed cost | Estimate or limit on record |
 |---|---|---|
 | Month to date on 2026-11-25 | 8.17 USD, covered by credits (human-checked, [phase-16 gate](../docs/agent-runs/phase-16/human-gate.md)) | |
-| Failed EMR cluster attempt | TODO(human): costs | |
+| Failed EMR cluster attempt | not captured | |
 | Experiment A | not run | approved cap 6 USD |
 | Experiment B | not run | |
-| Experiment C | TODO(human): costs | about 1.50 USD estimate against a 1.00 cap |
+| Experiment C | not captured | about 1.50 USD estimate against a 1.00 cap |
 | Experiments C2, D, E, F | not run | |
-| Part B window: Neptune | TODO(human): costs | about 117 USD per month at minimum (unverified list price) |
-| Part B window: NAT, ALB, Fargate | TODO(human): costs | about 33, 16 and 54 USD per month (unverified) |
-| Part B window: DynamoDB writes | TODO(human): costs | |
-| Part B window: S3, S3 Vectors, logs, KMS, secrets, ECR | TODO(human): costs | |
-| Anthropic and Voyage (outside AWS Budgets) | TODO(human): costs | no code cap |
-| **Project total** | TODO(human): costs | project budget 25 USD; small overrun approved |
+| Part B window: Neptune | not captured | about 117 USD per month at minimum (unverified list price) |
+| Part B window: NAT, ALB, Fargate | not captured | about 33, 16 and 54 USD per month (unverified) |
+| Part B window: DynamoDB writes | not captured | |
+| Part B window: S3, S3 Vectors, logs, KMS, secrets, ECR | not captured | |
+| Anthropic and Voyage (outside AWS Budgets) | not captured (not part of the account figures above) | no code cap |
 
-**Spend-limit event.** During the 2026-11-29 window the account's spend limit
-paused resources and Neptune was stopped; the limit was raised to 50 USD at about
-16:00 CST (operator-reported). **50 USD is a limit, not a cost.** Which charges
-reached the earlier limit: TODO(human): costs
+**Causes of the spend above 25 USD** (operator-reported; their individual costs were not
+captured):
 
-**Largest cost drivers.** Billed drivers are unknown until the figures above are
-filled. By the [unverified estimates](../infra/terraform/README.md#estimated-monthly-cost-us-east-2-order-of-magnitude-unverified-list-prices),
+- a streaming DynamoDB load of about 13 hours from one laptop client;
+- Neptune Serverless running about 20 hours, including the bulk load at up to
+  4 NCU;
+- the environment kept up overnight after the deadline extension.
+
+**Spend-limit event** (operator-reported). The limit of 44 USD paused resources:
+Neptune was stopped and `rds:StartDBCluster` was denied by the pause SCP. The
+limit was raised to 50 USD at about 16:00 CST on 2026-11-29 and set back to
+44 USD after cleanup. **These are limits, not costs.** It is operator-reported
+that the pause happened with the limit at 44 USD and the forecast at 70.53 USD;
+whether the pause was triggered by the forecast or by actual spend is not
+verified.
+
+**Largest cost drivers.** No billed breakdown exists. By the
+[unverified estimates](../infra/terraform/README.md#estimated-monthly-cost-us-east-2-order-of-magnitude-unverified-list-prices),
 the always-on items dominate (Neptune, then Fargate and NAT), about 230 USD per
-month at baseline, far above the 25 USD budget if left running. In experiment C
-the main driver was CloudWatch log ingestion (2.8 GB) caused by DEBUG logging.
+month at baseline. In experiment C the main driver was CloudWatch log ingestion
+(2.8 GB) caused by DEBUG logging.
 
 ## 21. Failures and incident analysis
 
@@ -462,18 +509,20 @@ the main driver was CloudWatch log ingestion (2.8 GB) caused by DEBUG logging.
 | ER out of memory at real scale | all pairs and output held in memory | fixed; success at 30,000 works only |
 | EMR step arguments wrong (2 critical) | found by review before the window | repaired; repair not re-reviewed |
 | EMR cluster `TERMINATED_WITH_ERRORS` | service role lacks `ec2:CreateVpcEndpoint` | **not retried** |
-| Spend limit paused Neptune | account spend limit; start denied by the pause SCP | limit raised; available 16:10 CST (operator-reported) |
+| Spend limit paused Neptune | account spend limit (44 USD; forecast 70.53 USD; trigger not verified); start denied by the pause SCP | limit raised to 50 USD; available 16:10 CST (operator-reported) |
 | `83eadcc` services rolled back (first time) | `/readyz` failed on the stopped Neptune | revision 10 |
-| Revision 12 could not start (second time) | `/app/lib` in the `83eadcc` image not readable by the service user (packaging defect, operator-reported) | circuit breaker kept revision 10; **`83eadcc` never served** |
+| Revision 12 could not start (second time) | `/app/lib` in the `83eadcc` images `drwx------` root, unreadable by uid 10001 (packaging defect, operator-reported) | circuit breaker kept revision 10; later worked around by derived `83eadcc-permfix` images (`chmod -R a+rX /app`), hand-registered as revision 13; **not fixed in source** |
+| Queries returned 504 | default stage timeout 8000 ms (operator-reported) | `query-api` revision 14, hand-registered: 40000 ms stage timeout, 50000 ms synchronous deadline; not in source or Terraform |
+| Synthesis refused on revision 14 | 422 `MODEL_OUTPUT_INVALID`; reason not logged | **open** |
 | LoadMain `ClassNotFoundException` | same packaging defect | fallback task |
 | Loader request hung | Neptune security group had no egress rules, so Neptune could not reach S3 | manual rule (drift); Terraform not fixed |
-| Ranking queries abstain | under investigation | open |
-| Query 502 at synthesis, smoke test failed | human-stated: `query-api:10` sets neither `SCHOLARCHAIN_LLM_PROVIDER` nor `SCHOLARCHAIN_EMBEDDING_PROVIDER` (revision 12 sets `anthropic`, `voyage`), so revision 10 uses the blocked Bedrock. Task definitions and old image not verified ([runbook 9.6](../docs/runbook.md#96-query-returns-502-at-synthesis-on-revision-10)) | open |
-| Neighbors route fails on revision 10 | route-signature defect in the old build ([runbook 9.7](../docs/runbook.md#97-neighbors-route-unusable-on-revision-10)) | open on that build |
-| Query responses labelled with the sample run | saved query and explain responses carry `run:f6023de3...`, the saved graph node `run:2bc12c50...`; effect on the abstention not verified | open |
-| Embedding reruns | `VOYAGE_API_KEY` not set; then `STORAGE_REFUSED` on the immutable run manifest | vectors still 0 at the last report |
+| Ranking queries abstain | unknown; still abstains on revision 14 with the loaded run | **open** |
+| Query 502 at synthesis on revision 10, smoke test failed | human-stated: `query-api:10` sets neither `SCHOLARCHAIN_LLM_PROVIDER` nor `SCHOLARCHAIN_EMBEDDING_PROVIDER` (revision 12 sets `anthropic`, `voyage`), so revision 10 used the blocked Bedrock. Task definitions and old image not verified ([runbook 9.6](../docs/runbook.md#96-query-returns-502-at-synthesis-on-revision-10)) | superseded by later revisions |
+| Neighbors route fails | Cask route-signature defect ([runbook 9.7](../docs/runbook.md#97-neighbors-route-unusable-on-revision-10)) | **open** |
+| Revision 10 query responses labelled with the sample run | saved revision 10 query and explain responses carry `run:f6023de3...`, the saved graph node `run:2bc12c50...` | the saved revision 14 ranking response carries `run:2bc12c50...` and still abstains |
+| Embedding reruns | `VOYAGE_API_KEY` not set; then `STORAGE_REFUSED` on the immutable run manifest | no vectors were ever written |
 | DynamoDB load did not finish | about 2,000 items per minute from one client | stopped on purpose, partial |
-| First embedding run wrote 0 vectors | Voyage HTTP 429, free-tier rate limit (operator-reported) | reruns also failed; TODO(human): vector count |
+| First embedding run wrote 0 vectors | Voyage HTTP 429, free-tier rate limit (operator-reported) | reruns also failed; no vectors were ever written; the indexes were deleted at cleanup |
 | Loader and ingest heap and configuration | undocumented values; 1.5 GiB insufficient for ingest; dry run out of memory | **defect**, owners `storage-engineer`, `rag-engineer` |
 | Smoke `evidence` check | no evidence ID returned | open in the last recorded run |
 
@@ -483,7 +532,9 @@ Incident reports:
 [INC-20261129](../docs/incidents/INC-20261129-cloud-window.md) (the 2026-11-29
 cloud window: spend-limit pause, EMR failure, missing Neptune egress rule, and
 the `83eadcc` image that could start neither the loader nor the service, with the
-502 cause and the neighbors defect). Operating notes:
+502 cause and the neighbors defect; updated on 2026-11-30 with the permission
+fix, revisions 13 and 14 and the teardown. It is open for follow-ups only, with
+no live impact). Operating notes:
 [runbook section 9](../docs/runbook.md#9-incidents).
 
 **Neptune bulk load (operator-reported).** `LOAD_COMPLETED` 16:24-16:48 CST:
@@ -494,10 +545,10 @@ one-off ECS task was used, with LoadMain's parameters except
 `failOnError=FALSE`, and (c) its first request hung until an egress rule was
 added by hand. "Records" is the loader's unit, not a node or edge count.
 
-**After the load.** Sources: operator notes, and operator demo evidence
-(`readyz.json`, the `query-*` request and response files, `explain.json`,
-`graph-node.json`, `graph-neighbors.json`, `smoke-test.log`), to be copied into
-`docs/agent-runs/phase-16-partB/`. At 16:39 `/readyz` passed all checks. The
+**After the load, on revision 10.** Sources: operator notes, and operator demo
+evidence in
+[rev10-2026-11-29/](../docs/agent-runs/phase-16-partB/demo-evidence/rev10-2026-11-29/).
+At 16:39 `/readyz` passed all checks. The
 operator note gives served run `run:2bc12c50...838e`, and the saved graph node
 carries it, **but the saved query and explain responses carry
 `run:f6023de3...`**, the Phase 14 sample run; the saved readiness response holds
@@ -509,18 +560,28 @@ model tokens, verification `UNSUPPORTED`). The note labels these revision 12; th
 later notes state that revision 12 never started, so this report attributes them
 to revision 10. A suspected duplicate-row cause was **disproven**
 (a node carries name, ORCID and 2000-2025 metrics). The cause of the abstention
-is **under investigation**. `GET /v1/graph/nodes` returned real Neptune data,
+was **not found**. `GET /v1/graph/nodes` returned real Neptune data,
 `DIRECT_COAUTHORS` returned 502 `DOWNSTREAM_FAILURE` at `stage=synthesis` (cause
-as stated by the human: revision 10 uses the blocked Bedrock, table above), the
+as stated by the human: revision 10 used the blocked Bedrock, table above), the
 neighbors route failed, and the smoke test failed.
+
+**After 18:45 CST, on revisions 13 and 14** (operator-reported revision labels;
+[saved responses](../docs/agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/);
+table in
+[evaluation 10.10](../docs/evaluation.md#1010-after-1845-cst-revisions-13-and-14-costs-and-cleanup)).
+After the permission and timeout workarounds, `/readyz` returned 10 of 10 `ok`.
+`RESEARCHER_RANKING` for 2000-2025 returned 200 abstained, now labelled with
+`run:2bc12c50...838e`. `DIRECT_COAUTHORS` returned 422 `MODEL_OUTPUT_INVALID` at
+synthesis. The smoke test failed 5 checks. The video's cloud segment was recorded
+against these revisions on 2026-11-30 (operator-reported).
 
 **Deviations** from the specification or plan:
 
 | Deviation | Approval on record |
 |---|---|
 | Anthropic and Voyage instead of Bedrock | instructor |
-| Submission deadline 2026-11-29 | instructor extension ([phase-17 gate](../docs/agent-runs/phase-17/human-gate.md)) |
-| Small budget overrun | instructor |
+| Submission deadline 2026-11-29, then the morning of 2026-11-30 | instructor extensions: to 11-29 ([phase-17 gate](../docs/agent-runs/phase-17/human-gate.md)); to the morning of 11-30 (operator-reported) |
+| Spend above 25 USD: 32.14 USD month to date, 7.14 USD over | instructor allows 25 USD plus "a few dollars if documented"; whether this amount is within it is the instructor's decision |
 | Bedrock blocked | external restriction |
 | DBLP capped at 30,000 works | human decision; instructor approval not recorded |
 | Enrichment from committed samples | human decision; instructor approval not recorded |
@@ -529,24 +590,27 @@ neighbors route failed, and the smoke test failed.
 | AWS account upgraded from Free to Paid plan (Free rejected the Neptune engine) | human action ([phase-14 gate](../docs/agent-runs/phase-14/human-gate.md)); instructor approval not recorded |
 | 48-hour dev environment window extended to 2026-11-29 | human decision ([phase-16 gate](../docs/agent-runs/phase-16/human-gate.md)); instructor approval not recorded |
 | Public Git history rewritten once, 2026-11-26 (see below) | human action; **no instructor approval recorded** |
-| Repository public, although the specification requires private unless the instructor authorizes publication | **no authorization recorded** |
+| Repository public, although the specification requires private unless the instructor authorizes publication | **the student's (Jose Olmos's) own decision** to keep it public; no instructor authorization recorded |
+| Derived images and task revisions 13 and 14 made by hand, outside Terraform and the scripts | human action; removed at cleanup |
 | EMR failure, spend-limit pause, partial DynamoDB load, Voyage 429 | incidents, not approved deviations |
 | B, C2, D, E, F skipped or not run; A not run | B by human decision; others none recorded |
-| Neptune security-group egress rule added by hand (drift outside Terraform; against the project rule that infrastructure changes go through Terraform) | human action; to be removed at cleanup |
+| Neptune security-group egress rule added by hand (drift outside Terraform; against the project rule that infrastructure changes go through Terraform) | human action; removed with the security group at cleanup |
 | Neptune load through a hand-made one-off task with `failOnError=FALSE`, not through LoadMain or a reviewed script | human action |
-| Demo API key `demo-20261129` added to the secret by hand (digest only) | human action; to be removed at cleanup |
+| Demo API key `demo-20261129` added to the secret by hand (digest only) | human action; the secret is scheduled for deletion |
 
 **History rewrite and visibility.** The
 [redaction record](../docs/agent-runs/redaction-20261126/human-gate.md) states
 that on 2026-11-26 the human rewrote history to remove account, personal and
 network identifiers, found no credentials, and that the repository **is
 public**. The specification says not to rewrite public history and to keep the
-repository private until the instructor authorizes publication. Current
-visibility was **not checked** for this report. Commits from Phase 14 onward
+repository private until the instructor authorizes publication. The repository
+**stays public by the student's (Jose Olmos's) own decision**; no instructor
+authorization is claimed or recorded. Commits from Phase 14 onward
 have new hashes
 ([sha-map.csv](../docs/agent-runs/redaction-20261126/sha-map.csv)); older phase
 records, image tags and run names still show the old ones. The record also says
-an earlier final-submission tag was rewritten.
+the earlier `final-submission` tag was rewritten. The submission tag is
+`v1.0-submission`.
 
 ## 22. Threats to validity
 
@@ -565,20 +629,23 @@ an earlier final-submission tag was rewritten.
 ## 23. Limitations
 
 - Course minimums not met: 30,000 of 100,000 works; 224,113 of 1,000,000 edges;
-  92 of 200 gold pairs; vectors TODO(human): vector count
+  92 of 200 gold pairs; 0 vectors (none ever written; the indexes were deleted
+  at cleanup).
 - No successful EMR run; entity resolution has no EMR entry point.
 - DynamoDB load partial.
-- The submitted `83eadcc` image does not start (`/app/lib` not readable by the
-  service user); the deployed services run the older revision 10 image.
+- The `83eadcc` images could not start (`/app/lib` unreadable by the service
+  user); only hand-made derived images ran, and the Dockerfile is not fixed. The
+  8000 ms default stage timeout is also unchanged.
 - The loader could not be run from the service image; the Neptune load used a
   fallback task with `failOnError=FALSE`, and loaded node and relationship counts
   were not reconciled.
-- `RESEARCHER_RANKING` abstains on the loaded graph; **cause under
-  investigation**. Query and replay returned 502 (revision 10 uses the blocked
-  Bedrock, human-stated), and the smoke test fails.
-- Revision 10's neighbors route is unusable (route-signature defect).
-- Saved query responses are labelled with the sample run, not the loaded run.
-- A Neptune egress rule exists outside Terraform (drift) until cleanup.
+- `RESEARCHER_RANKING` abstained on the loaded graph; **cause open**. Direct
+  coauthors returned 422 `MODEL_OUTPUT_INVALID` (open), and the smoke test
+  failed.
+- The neighbors route is unusable (Cask route-signature defect, open).
+- The Neptune egress rule that was added by hand is still missing from Terraform.
+- Spend 7.14 USD over 25 USD, with no per-service cost breakdown; whether it is
+  within the instructor's allowance is the instructor's decision (section 20).
 - A failed ingest run leaves an immutable manifest that blocks a rerun of the
   same run ID.
 - No evidence-backed answer from the deployed system is recorded.
@@ -587,8 +654,11 @@ an earlier final-submission tag was rewritten.
 - No topic edges; betweenness not implemented; OpenSearch not implemented.
 - Nothing in the application enqueues embedding work.
 - 24 ignored tests, including 5 deferred MAJOR defects.
-- Plain HTTP, local Terraform state, administrator identity, open incident items.
-- Cleanup not rehearsed.
+- Plain HTTP (while deployed), local Terraform state, administrator identity,
+  open incident items. After cleanup the provider keys were revoked and no
+  issued API token can authenticate anywhere (operator-reported).
+- Cleanup had no earlier rehearsal, and its after-inventory does not query every
+  resource type.
 - No final repository review or final test run of the submitted commit is
   recorded, and instructor access to the repository is not verified here.
 
@@ -634,14 +704,43 @@ is 100000, which has no successful entity-resolution run), a 4 GiB heap for
 Hadoop and a 5 GiB heap for entity resolution and Spark. Command form, not
 replayed: [runbook 6.1](../docs/runbook.md#61-local-pipeline-the-path-that-has-worked).
 
-Cleanup is human-only: [runbook section 11](../docs/runbook.md#11-cleanup-human-only).
-Planned cleanup date: TODO(human): cleanup inventory
+**Cleanup** was run by the human on 2026-11-30 (operator-reported):
+
+1. evidence archived as `evidence/4c75773` (local only, `SHA256SUMS` OK, second
+   copy off the repository); log groups exported locally (not committed);
+2. plan `dev-4c75773` applied (`protect_stateful=false`, `enable_emr=false`);
+3. raw, graph and rag buckets emptied (all versions) and all ECR images deleted;
+4. `cleanup.sh` executed the reviewed plan (SHA-256 `7c6c1be2...777b`): 212 of
+   213 targets destroyed; the logs bucket was retained (`BucketNotEmpty`);
+5. remaining task-definition revisions deregistered;
+6. about 14:45 CST, logs bucket: a live check confirmed that its lifecycle
+   configuration, public access block and policy were gone after the destroy; its
+   contents were downloaded locally (not committed); it was emptied (all
+   versions) and deleted.
+
+**Cleanup is complete: all 213 targets are gone** (212 by `cleanup.sh`, the logs
+bucket by hand after export), and no ScholarChain S3 bucket remains
+(operator-reported). `query-api` revision 15, `graph-evidence-api` revision 14 and
+`embedding-worker` revision 13 are the three task definitions that Terraform
+replaced in the `dev-4c75773` apply (the plan listed them as "must be replaced");
+all are deregistered. Scheduled secrets purge automatically after the recovery
+window. The after-inventory below is the earlier 12:51 CST listing and still
+shows the logs bucket.
+
+The [after-inventory](../docs/agent-runs/phase-17/cleanup/inventory-after.txt)
+(12:51 CST, before the logs bucket was deleted)
+shows no Neptune cluster or snapshot, DynamoDB table, ECS cluster, load balancer,
+ECR repository or VPC; one S3 bucket (logs); and 3 secrets scheduled for deletion
+(including the demo API key). The cleanup records were not yet committed when this
+was written. The before and after table, with the resource types that were not
+queried, is in
+[runbook section 11](../docs/runbook.md#11-cleanup-human-only).
 
 ## Appendix A. Deliverable index
 
 | ID | Deliverable | Path | State |
 |---|---|---|---|
-| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | **recorded as public** on 2026-11-26, history rewritten (section 21); current visibility not checked; instructor access not verified; tag: TODO(human): final tag |
+| D01 | Private repository | `github.com/jose-Olmos0490/scholarchain` | **public by the student's own decision** (section 21); the specification requires private unless the instructor authorizes publication; no authorization recorded; instructor access not verified; tag `v1.0-submission` |
 | D02 | Agentic constitution | [CLAUDE.md](../CLAUDE.md), [docs/agents.md](../docs/agents.md), [.claude/](../.claude/), [.mcp.json](../.mcp.json), [README](../README.md#agent-catalog) | present |
 | D03 | Agent run evidence | [docs/agent-runs/](../docs/agent-runs/) | present with gaps (section 6); phases 16, 16c, 16 Part B and 17 have no `commit.txt` |
 | D04 | Deterministic build | [build.sbt](../build.sbt), [project/](../project/), [.scalafmt.conf](../.scalafmt.conf) | present |
@@ -651,16 +750,16 @@ Planned cleanup date: TODO(human): cleanup inventory
 | D08 | Spark | [modules/spark](../modules/spark/) | local real-data run; outputs not committed |
 | D09 | Storage | [modules/storage](../modules/storage/) | present; OpenSearch missing (optional); Neptune loaded by a fallback task, DynamoDB partial, no vectors |
 | D10 | Runtime analysis | [modules/rag](../modules/rag/), [prompts/](../prompts/) | tested with fakes |
-| D11 | Microservices | [modules/services](../modules/services/) | present; `83eadcc` image did not start, revision 10 served |
-| D12 | Terraform | [infra/terraform](../infra/terraform/README.md) | present; validation and scan results in phase records |
-| D13 | Automation | [scripts/](../scripts/) | present; cleanup not rehearsed; CI workflows missing (optional) |
-| D14 | Deployment package | appendix B, [deploy record](../docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json), [INC-20261129](../docs/incidents/INC-20261129-cloud-window.md) | smoke `FAIL (5 check(s) failed)` (operator demo evidence, to be copied into `docs/agent-runs/phase-16-partB/`). Circuit-breaker rollback only, no `rollback.sh` execution recorded; `reports/deployments/` missing |
+| D11 | Microservices | [modules/services](../modules/services/) | present; last served from derived images (revisions 14 and 13), now destroyed |
+| D12 | Terraform | [infra/terraform](../infra/terraform/README.md) | present; validation and scan results in phase records; environment destroyed |
+| D13 | Automation | [scripts/](../scripts/) | present; `cleanup.sh` executed once; CI workflows missing (optional) |
+| D14 | Deployment package | appendix B, [deploy record](../docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json), [INC-20261129](../docs/incidents/INC-20261129-cloud-window.md) | smoke `FAIL (5 check(s) failed)` ([log](../docs/agent-runs/phase-16-partB/demo-evidence/rev13-14-2026-11-29/smoke-test.log)). Circuit-breaker rollback only, no `rollback.sh` execution recorded; `reports/deployments/` missing |
 | D15 | Experiments | [experiments/](../experiments/), [load-tests/](../load-tests/) | only C, failed |
 | D16 | Evaluation | [docs/evaluation.md](../docs/evaluation.md), [experiments/evaluation/](../experiments/evaluation/) | retrieval and answer evaluation missing |
 | D17 | Documentation | [README](../README.md), [architecture](../docs/architecture.md), [lineage](../docs/data-lineage.md), [threat model](../docs/threat-model.md), [limits](../docs/service-limits.md), [runbook](../docs/runbook.md), [evaluation](../docs/evaluation.md), [API](../docs/api-reference.md) | present |
 | D18 | Final report | this file | present |
-| D19 | Demonstration video | [script](../docs/demo-script.md) | TODO(human): video link |
-| D20 | Cleanup evidence | [runbook 11](../docs/runbook.md#11-cleanup-human-only) | **missing**: TODO(human): cleanup inventory |
+| D19 | Demonstration video | [video](https://youtu.be/Blwo8iQ-swo), [script](../docs/demo-script.md) | linked; cloud segment recorded 2026-11-30 (operator-reported); content not checked |
+| D20 | Cleanup evidence | [runbook 11](../docs/runbook.md#11-cleanup-human-only), [after-inventory](../docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present (not yet committed when written) |
 
 ## Appendix B. Release manifest
 
@@ -678,7 +777,11 @@ run names keep the old hash. The other commits do not appear in the map.
 | Experiment C | `6ce56c9` | `ff21ab1` |
 | Revision 10 images | `3c3e1a1` | `8d94ad1` |
 | Part A evaluation run | `1b0e893` | `5114570` |
-| Submitted tag and commit | TODO(human): final tag | |
+| Submitted tag and commit | `v1.0-submission` | the commit that the tag points to |
+| Cleanup evidence archive | `4c75773` | `4c75773` |
+
+The tag `final-submission` is older (from before the redaction) and is not the
+submission. The human creates `v1.0-submission`; it was not checked here.
 
 **Images** (region us-east-2; account omitted;
 [record](../docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json))
@@ -689,14 +792,20 @@ run names keep the old hash. The other commits do not appear in the map.
 | graph-evidence-api | `83eadcc`, 12 | `sha256:051681a6362d7965896dc9edca934316a05316faf43dcb4100203a0a7f46a204` |
 | embedding-worker | `83eadcc`, 12 | `sha256:3599fd198faf8bc9e78de98b39d06589e227448d9e29c3f0350abcaa3b534be7` |
 
-**These images were pushed and recorded; the API services never served them:**
-revision 12 could not start (operator-reported). `query-api` and
+**These images were pushed and recorded; the API services never served them as
+built:** revision 12 could not start (operator-reported). `query-api` and
 `graph-evidence-api` stayed on revision 10 (`3c3e1a1` tag, which the operator
-describes as an older local build not in the pushed history). The notes do not
-state the `embedding-worker` revision.
+describes as an older local build not in the pushed history) until, after 18:45
+CST on 2026-11-29, derived images `83eadcc-permfix` were registered by hand as
+revision 13, followed by `query-api` revision 14 with longer timeouts
+(operator-reported). **The derived images have no recorded digest.** The
+`embedding-worker` revision that served is not reported. All ECR images were
+deleted at cleanup, so none of these images can be pulled from the registry.
 
 **Terraform plan:** `dev-83eadcc`, SHA-256
-`dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6`.
+`dc69ec06ae8f69229ac82899462c42731d9bb013c9d80fed1adab5a17b0958d6`. Cleanup:
+plan `dev-4c75773` applied, then the reviewed removal plan with SHA-256
+`7c6c1be2...777b` (abbreviated as reported).
 
 **Dataset snapshots:** DBLP 2026-11-01 (`dblp-2026-11-01.xml.gz`, SHA-256
 `0376ad019b216553faff0a14e1757b2d4c7a3b84c1beacf0511ef83695211b18`); OpenAlex
@@ -715,8 +824,9 @@ state the `embedding-worker` revision.
 | Experiment C | `C-embedding-backlog-6ce56c9-20261125T171458Z` |
 | Evaluation | `partA-1b0e893-20261126T014300Z`, `partB-83eadcc-20261129T215651Z` |
 
-The operator note gives served run `run:2bc12c50...838e`, but the saved query and
-explain responses carry the sample run `run:f6023de3...` (section 21).
+On revision 10 the saved query and explain responses carry the sample run
+`run:f6023de3...`; on revision 14 the saved ranking response carries
+`run:2bc12c50...838e` (section 21).
 
 **Prompt and schema versions** (hashes in
 [prompts/manifest.json](../prompts/manifest.json)):
@@ -737,7 +847,7 @@ policy `er-v1-r2`, features `er-features-v2`.
 | Latest recorded total, Phase 16c | 2634 / 0 / 24 |
 | At the submitted commit | no record |
 
-Python suites replayed 2026-11-29: `experiments/tests` 61 OK, `load-tests/tests`
+Python suites replayed 2026-11-30: `experiments/tests` 65 OK, `load-tests/tests`
 53 OK.
 
 **Artifact checksums** (SHA-256 of the index files)
