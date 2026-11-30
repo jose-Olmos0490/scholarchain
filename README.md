@@ -258,9 +258,9 @@ The same Hadoop stage is also wrapped by
 
 7. To replay a phase, open a fresh session (or `/clear`), paste the exact work
    order from `docs/agent-runs/phase-NN/prompt.md`, and name the owning agent.
-   **Gaps:** phases 01 and 15 have no `prompt.md`, and the `prompt.md` files of
-   phases 08 and 09 contain unfilled placeholders, so those four cannot be
-   replayed from the exact work order.
+   **Gaps:** phases 01, 14b, 15 and 16-partB have no `prompt.md`, and the
+   `prompt.md` files of phases 08 and 09 contain unfilled placeholders, so those
+   six cannot be replayed from the exact work order.
 8. Invoke `test-engineer` or `code-reviewer` exactly when the phase record has a
    `test-report.md` or `review-report.md`.
 9. Route every `BLOCKED-ON` result through the orchestrator to the named owner.
@@ -436,11 +436,11 @@ See [docs/api-reference.md](docs/api-reference.md). Illustrative body:
 - Final report: [reports/final-report.md](reports/final-report.md).
 - Demonstration video: <https://youtu.be/Blwo8iQ-swo>. Operator-reported: the
   cloud segment was recorded live on 2026-11-30 against `query-api` revision 14
-  and `graph-evidence-api` revision 13; the local segment after cleanup. Not
-  watched by the documentation author.
+  and `graph-evidence-api` revision 13; the local segment after cleanup.
+  Reviewed by the student on 2026-11-30.
 - Demonstration script: [docs/demo-script.md](docs/demo-script.md).
-- Submitted tag: `v1.0-submission`; the submitted commit is the one it points to.
-  The human creates the tag; it was not checked here.
+- Submitted tag: `v1.0-submission`; the submitted commit is the one it points to
+  (`git rev-parse v1.0-submission`).
 
 ## Cleanup
 
@@ -552,8 +552,8 @@ be deleted after grading.
 | D16 | Evaluation | [docs/evaluation.md](docs/evaluation.md), [experiments/evaluation/](experiments/evaluation/) | retrieval and answer evaluation missing |
 | D17 | Documentation | [architecture](docs/architecture.md), [lineage](docs/data-lineage.md), [threat model](docs/threat-model.md), [limits](docs/service-limits.md), [API](docs/api-reference.md), [evaluation](docs/evaluation.md), [runbook](docs/runbook.md) | present |
 | D18 | Final report | [reports/final-report.md](reports/final-report.md) | present |
-| D19 | Video | [video](https://youtu.be/Blwo8iQ-swo), [script](docs/demo-script.md) | linked; content not checked |
-| D20 | Cleanup evidence | [runbook 11](docs/runbook.md#11-cleanup-human-only), [after-inventory](docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present (not yet committed when written); some resource types not queried afterwards |
+| D19 | Video | [video](https://youtu.be/Blwo8iQ-swo), [script](docs/demo-script.md) | linked; reviewed by the student |
+| D20 | Cleanup evidence | [runbook 11](docs/runbook.md#11-cleanup-human-only), [after-inventory](docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present; some resource types not queried afterwards |
 
 ## Replay record
 

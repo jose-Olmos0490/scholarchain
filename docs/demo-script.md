@@ -4,9 +4,7 @@ Updated 2026-11-30. Video: <https://youtu.be/Blwo8iQ-swo>
 
 Operator-reported: the cloud segment was recorded live on 2026-11-30 against
 `query-api` revision 14 and `graph-evidence-api` revision 13; the local segment
-was recorded after cleanup. **The documentation author has not watched the
-video**, so this script states what the saved evidence of revisions 13 and 14
-showed, not what appears on screen.
+was recorded after cleanup. The student reviewed the video on 2026-11-30.
 
 **The cloud environment has been destroyed** ([runbook 11](runbook.md#11-cleanup-human-only)).
 Nothing marked RECORDED or ARCHIVED can be run again.

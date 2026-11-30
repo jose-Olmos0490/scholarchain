@@ -141,7 +141,7 @@ Each phase ends with a human gate and, normally, an accepted commit hash in
 | Repair rounds documented, phases 00-17 | 36 (not human-confirmed) |
 | Manual interventions: unplanned / gate action / process | 27 / 8 / 5 (not human-confirmed) |
 | Review not run or skipped | Phases 08, 10, 10b; re-review skipped in 16c |
-| Missing records | Phases 01 and 15 have no `prompt.md`; 08 and 09 prompts hold placeholders; several repair files are not archived |
+| Missing records | Phases 01, 14b, 15 and 16-partB have no `prompt.md`; 08 and 09 prompts hold placeholders; several repair files are not archived |
 
 Authorship categories required by the course:
 
@@ -731,8 +731,7 @@ The [after-inventory](../docs/agent-runs/phase-17/cleanup/inventory-after.txt)
 (12:51 CST, before the logs bucket was deleted)
 shows no Neptune cluster or snapshot, DynamoDB table, ECS cluster, load balancer,
 ECR repository or VPC; one S3 bucket (logs); and 3 secrets scheduled for deletion
-(including the demo API key). The cleanup records were not yet committed when this
-was written. The before and after table, with the resource types that were not
+(including the demo API key). The before and after table, with the resource types that were not
 queried, is in
 [runbook section 11](../docs/runbook.md#11-cleanup-human-only).
 
@@ -758,8 +757,8 @@ queried, is in
 | D16 | Evaluation | [docs/evaluation.md](../docs/evaluation.md), [experiments/evaluation/](../experiments/evaluation/) | retrieval and answer evaluation missing |
 | D17 | Documentation | [README](../README.md), [architecture](../docs/architecture.md), [lineage](../docs/data-lineage.md), [threat model](../docs/threat-model.md), [limits](../docs/service-limits.md), [runbook](../docs/runbook.md), [evaluation](../docs/evaluation.md), [API](../docs/api-reference.md) | present |
 | D18 | Final report | this file | present |
-| D19 | Demonstration video | [video](https://youtu.be/Blwo8iQ-swo), [script](../docs/demo-script.md) | linked; cloud segment recorded 2026-11-30 (operator-reported); content not checked |
-| D20 | Cleanup evidence | [runbook 11](../docs/runbook.md#11-cleanup-human-only), [after-inventory](../docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present (not yet committed when written) |
+| D19 | Demonstration video | [video](https://youtu.be/Blwo8iQ-swo), [script](../docs/demo-script.md) | linked; cloud segment recorded 2026-11-30 (operator-reported); reviewed by the student |
+| D20 | Cleanup evidence | [runbook 11](../docs/runbook.md#11-cleanup-human-only), [after-inventory](../docs/agent-runs/phase-17/cleanup/inventory-after.txt) | present |
 
 ## Appendix B. Release manifest
 
@@ -780,8 +779,8 @@ run names keep the old hash. The other commits do not appear in the map.
 | Submitted tag and commit | `v1.0-submission` | the commit that the tag points to |
 | Cleanup evidence archive | `4c75773` | `4c75773` |
 
-The tag `final-submission` is older (from before the redaction) and is not the
-submission. The human creates `v1.0-submission`; it was not checked here.
+The submission is the commit that `v1.0-submission` points to. The older
+`final-submission` tag (from before the redaction) was deleted.
 
 **Images** (region us-east-2; account omitted;
 [record](../docs/agent-runs/phase-16-partB/raw/deploy-record-dev-83eadcc.json))
